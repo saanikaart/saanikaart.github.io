@@ -69,6 +69,9 @@ body.planning #alert{bottom:calc(env(safe-area-inset-bottom) + 260px)}
 #routes .empty{color:#666}
 .vx{width:14px;height:14px;border-radius:50%;background:#fff;border:3px solid #6a1b9a;box-shadow:0 1px 3px #0007}
 .vx.first{background:#6a1b9a}
+.mew{position:relative;width:24px;height:24px}
+.mew .me{position:absolute;left:3px;top:3px}
+.cone{position:absolute;left:-28px;top:-68px;width:80px;height:80px;transform-origin:40px 80px;display:none;pointer-events:none}
 .me{width:18px;height:18px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 0 0 2px #1a73e866,0 1px 4px #0008}
 </style>
 </head>
@@ -160,13 +163,37 @@ let me=null,acc=null,watch=null,follow=true,lastState='';
 function onPos(p){
   if(!gotFix){gotFix=true;clearTimeout(slowTimer);if(alertEl.className!=='')alertEl.className='';}
   const ll=[p.coords.latitude,p.coords.longitude];
-  if(!me){me=L.marker(ll,{icon:L.divIcon({className:'',html:'<div class="me"></div>',iconSize:[24,24]}),zIndexOffset:1000}).addTo(map);acc=L.circle(ll,{radius:p.coords.accuracy,color:'#1a73e8',weight:1,fillOpacity:.1}).addTo(map);map.setView(ll,Math.max(map.getZoom(),14));}
+  const c=p.coords;
+  if(c.heading!=null&&!isNaN(c.heading)&&(c.speed||0)>1.5){gpsHeadAt=Date.now();setHeading(c.heading);}
+  if(!me){me=L.marker(ll,{icon:L.divIcon({className:'',html:'<div class="mew"><svg class="cone" viewBox="0 0 80 80"><defs><linearGradient id="cg" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#1a73e8" stop-opacity=".75"/><stop offset="1" stop-color="#1a73e8" stop-opacity="0"/></linearGradient></defs><path d="M40 80 L12 8 A60 60 0 0 1 68 8 Z" fill="url(#cg)"/></svg><div class="me"></div></div>',iconSize:[24,24],iconAnchor:[12,12]}),zIndexOffset:1000}).addTo(map);if(heading!==null)setHeading(heading);acc=L.circle(ll,{radius:p.coords.accuracy,color:'#1a73e8',weight:1,fillOpacity:.1}).addTo(map);map.setView(ll,Math.max(map.getZoom(),14));}
   else{me.setLatLng(ll);acc.setLatLng(ll).setRadius(p.coords.accuracy);if(follow)map.panTo(ll);}
   const f=fieldAt(ll[1],ll[0]),st=f?f.properties.staatus:'';
   if(st==='keelatud'){alertEl.className='bad';alertEl.textContent='⚠ Oled taliviljapõllul – sõitmine keelatud!';if(lastState!=='keelatud'&&navigator.vibrate)navigator.vibrate([300,150,300]);}
   else if(st==='lubatud'){alertEl.className='ok';alertEl.textContent='Võib sõita';}
   else alertEl.className='';
   lastState=st;
+}
+// suund: liikudes GPS-i järgi, seistes kompassi järgi
+let heading=null,gpsHeadAt=0,compassOn=false;
+function setHeading(h){
+  if(h==null||isNaN(h))return;heading=((h%360)+360)%360;
+  const el=me&&me.getElement()&&me.getElement().querySelector('.cone');
+  if(el){el.style.display='block';el.style.transform=`rotate(${heading}deg)`;}
+}
+function onOri(e){
+  if(Date.now()-gpsHeadAt<5000)return;
+  let h=e.webkitCompassHeading;
+  if(h==null){if(e.alpha==null||!(e.absolute||e.type==='deviceorientationabsolute'))return;h=360-e.alpha;}
+  const so=(screen.orientation&&screen.orientation.angle)||window.orientation||0;
+  setHeading(h+so);
+}
+function startCompass(){
+  if(compassOn)return;
+  const attach=()=>{compassOn=true;if('ondeviceorientationabsolute' in window)addEventListener('deviceorientationabsolute',onOri);else addEventListener('deviceorientation',onOri);};
+  // iPhone küsib kompassi jaoks eraldi luba; mujal tulevad sündmused ilma loata
+  if(typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEvent.requestPermission==='function')
+    DeviceOrientationEvent.requestPermission().catch(()=>{});
+  attach();
 }
 const askLoc=document.getElementById('askLoc'),denied=document.getElementById('denied');
 const ua=navigator.userAgent,isIOS=/iPhone|iPad|iPod/.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1),isAndroid=/Android/.test(ua);
@@ -197,10 +224,11 @@ function onErr(e){
   stopWatch();alertEl.className='bad';alertEl.textContent='Asukohta ei leitud – lülita telefoni Asukoht (GPS) sisse ja vajuta uuesti ◎';
 }
 async function permState(){try{return (await navigator.permissions.query({name:'geolocation'})).state}catch(e){return 'unknown'}}
-document.getElementById('askYes').onclick=()=>{askLoc.classList.remove('open');startWatch();};
-document.getElementById('retry').onclick=()=>{denied.classList.remove('open');startWatch();};
+document.getElementById('askYes').onclick=()=>{startCompass();askLoc.classList.remove('open');startWatch();};
+document.getElementById('retry').onclick=()=>{startCompass();denied.classList.remove('open');startWatch();};
 locBtn.onclick=async()=>{
   if(!navigator.geolocation){onErr({code:0});return;}
+  startCompass();
   if(watch!==null&&!follow){follow=true;if(me)map.setView(me.getLatLng(),Math.max(map.getZoom(),14));return;}
   if(watch!==null){stopWatch();alertEl.className='';return;}
   const st=await permState();
