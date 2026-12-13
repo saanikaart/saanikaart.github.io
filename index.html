@@ -155,6 +155,7 @@ body.planning #alert{bottom:calc(env(safe-area-inset-bottom) + 260px)}
   <p>Paigalda avalehele: iPhone'is <b>Jaga → Lisa avakuvale</b>, Androidis menüüst <b>Installi rakendus</b>. Kord vaadatud kaardiosad töötavad ka ilma levita.</p>
   <p><b>Allikad:</b></p><ul id="src"></ul>
   <p id="upd"></p>
+  <p style="font-size:13px;color:#666">Äpp loeb anonüümselt, mitu inimest seda kasutab (ilma küpsiste, nimede ja asukohata).</p>
   <button id="closeInfo">Selge</button>
 </section></div>
 <div class="dlg" id="askLoc"><section>
@@ -350,6 +351,7 @@ $('pClear').onclick=()=>{if(pts.length&&confirm('Kustutada kõik punktid?')){pts
 $('pCancel').onclick=endPlan;
 $('pSave').onclick=()=>{
   if(pts.length<2){$('pHint').textContent='Lisa vähemalt 2 punkti';return;}
+  if(window.skStat)skStat('rada-joonistatud');
   const d=new Date(),dd=`${d.getDate()}.${d.getMonth()+1}.${d.getFullYear()}`;
   const name=$('pName').value.trim()||'Rada '+dd;
   const all=loadR();const {km,bad}=drawRoute();
@@ -393,7 +395,7 @@ function openFromHash(){
   if(!r)return false;
   const all=loadR();const code=encodeR({name:r.name,pts:r.pts});
   let ex=all.find(x=>encodeR(x)===code);
-  if(!ex){ex={id:'r'+Date.now(),name:r.name,pts:r.pts,km:lenKm(r.pts),bad:0,date:'saadetud'};all.unshift(ex);saveR(all);}
+  if(!ex){ex={id:'r'+Date.now(),name:r.name,pts:r.pts,km:lenKm(r.pts),bad:0,date:'saadetud'};all.unshift(ex);saveR(all);if(window.skStat)skStat('saadetud-rada-avatud');}
   showRoute(ex);toast(`Rada „${ex.name}“ lisatud sinu radadesse`,'ok');return true;
 }
 window.addEventListener('hashchange',openFromHash);
@@ -496,7 +498,7 @@ function finishRec(fromNative){
   const ride={id:'s'+r.start,name:'',date:`${d.getDate()}.${d.getMonth()+1}.${d.getFullYear()}`,time:`${d.getHours()}:${String(d.getMinutes()).padStart(2,'0')}`,start:r.start,pts,...s};
   const all=loadS();all.unshift(ride);
   if(!saveS(all)){all.shift();ride.pts=simplifyT(r.pts,0.0001);all.unshift(ride);saveS(all);}
-  doneId=ride.id;showRide(ride,false);
+  doneId=ride.id;showRide(ride,false);if(window.skStat)skStat('soit-salvestatud');
   $('dTitle').textContent='Sõit salvestatud';$('dStats').innerHTML=statsHtml(ride);$('dName').value='';$('done').classList.add('open');
 }
 function statsHtml(r){return `<div class="stats"><div><b>${fmt1(r.km)}</b><small>km</small></div><div><b>${fmtDur(r.dur)}</b><small>kogu aeg</small></div><div><b>${fmtDur(r.moving)}</b><small>sõiduaeg</small></div><div><b>${Math.round(r.avg)}</b><small>keskm. km/h</small></div><div><b>${Math.round(r.max)}</b><small>max km/h</small></div><div><b style="color:${r.redKm>0.01?'#b3261e':'inherit'}">${r.redKm>0.01?Math.round(r.redKm*1000)+' m':'0'}</b><small>keelatud põllul</small></div></div>`;}
@@ -533,6 +535,29 @@ $('sHide').onclick=()=>{rideLayer.clearLayers();$('sHide').hidden=true;$('rides'
 if(!resumeNative())try{const live=JSON.parse(localStorage.getItem(LIVE));if(live&&live.pts){
   if(confirm(`Sõidu salvestamine jäi pooleli (${fmt1(live.km||0)} km). Kas jätkad salvestamist?\n\nOK = jätka · Tühista = lõpeta ja salvesta`))beginRec(live);
   else{rec=live;finishRec();}}}catch(e){}
+
+// ---------- anonüümne kasutusstatistika (GoatCounter, küpsisteta, asukohta ei saadeta) ----------
+const stat=(()=>{
+  const q=[];let ready=false;
+  const send=p=>{try{window.goatcounter.count({path:p,title:p,event:true})}catch(e){}};
+  const s=document.createElement('script');s.async=true;s.src='https://gc.zgo.at/count.js';
+  s.dataset.goatcounter='https://saanikaart.goatcounter.com/count';
+  s.onload=()=>{ready=true;q.splice(0).forEach(send);};
+  if(!/^(localhost|127\.)/.test(location.hostname))document.head.appendChild(s);
+  return p=>ready?send(p):q.push(p);
+})();
+try{
+  const L=localStorage,today=new Date().toISOString().slice(0,10),last=L.getItem('sk-paev');
+  const via=window.SaanikaartNative?'android-app':(standalone?'avakuva':'brauser');
+  if(!L.getItem('sk-kasutaja')){L.setItem('sk-kasutaja','1');stat('uus-kasutaja');stat('uus-kasutaja-'+via);}
+  else if(last!==today){
+    stat('kasutaja-paev-korduv');
+    if(!L.getItem('sk-naasis')){L.setItem('sk-naasis','1');stat('korduvkasutaja');}
+  }
+  if(last!==today){L.setItem('sk-paev',today);stat('kasutaja-paev');stat('kasutaja-paev-'+via);}
+  if(window.SaanikaartNative&&!L.getItem('sk-app')){L.setItem('sk-app','1');stat('android-app-paigaldatud');}
+}catch(e){}
+window.skStat=stat;
 
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
