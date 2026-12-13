@@ -32,6 +32,16 @@ header button{background:#fff3;color:#fff;border:0;border-radius:8px;padding:8px
 #info h2{margin:0 0 10px;font-size:20px}
 #info button{margin-top:12px;width:100%;padding:12px;border:0;border-radius:10px;background:#b3261e;color:#fff;font:inherit;font-weight:700}
 #info li{margin:4px 0}
+.dlg{position:absolute;z-index:2100;inset:0;background:#000a;display:none;align-items:flex-end;justify-content:center;padding:16px 16px calc(env(safe-area-inset-bottom) + 16px)}
+.dlg.open{display:flex}
+.dlg section{background:#fff;border-radius:16px;padding:22px 20px;max-width:440px;width:100%;max-height:85vh;overflow:auto}
+.dlg h2{margin:0 0 8px;font-size:21px}
+.dlg p{margin:6px 0}
+.dlg ol{padding-left:22px;margin:8px 0}
+.dlg li{margin:5px 0}
+.dlg .big{display:block;width:100%;margin-top:14px;padding:15px;border:0;border-radius:12px;background:#1a73e8;color:#fff;font:inherit;font-size:18px;font-weight:700}
+.dlg .later{display:block;width:100%;margin-top:8px;padding:12px;border:0;border-radius:12px;background:#eee;color:#333;font:inherit}
+.pin{font-size:44px;text-align:center;line-height:1}
 .leaflet-control-attribution{font-size:10px}
 .me{width:18px;height:18px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 0 0 2px #1a73e866,0 1px 4px #0008}
 </style>
@@ -53,6 +63,21 @@ header button{background:#fff3;color:#fff;border:0;border-radius:8px;padding:8px
   <p><b>Allikad:</b></p><ul id="src"></ul>
   <p id="upd"></p>
   <button id="closeInfo">Selge</button>
+</section></div>
+<div class="dlg" id="askLoc"><section>
+  <div class="pin">📍</div>
+  <h2>Luba oma asukoht</h2>
+  <p>Siis näed kaardil, kus sa oled, ja äpp hoiatab, kui satud taliviljapõllule.</p>
+  <p>Vajuta allolevat nuppu ja vali telefoni küsimuse peale <b>Luba</b>.</p>
+  <button class="big" id="askYes">Luba asukoht</button>
+  <button class="later" data-close>Hiljem</button>
+</section></div>
+<div class="dlg" id="denied"><section>
+  <h2>Asukoht on keelatud</h2>
+  <p>Telefon on selle äpi jaoks asukoha keelanud. Luba see telefoni seadetes:</p>
+  <div id="howto"></div>
+  <button class="big" id="retry">Proovi uuesti</button>
+  <button class="later" data-close>Sulge</button>
 </section></div>
 <script src="vendor/leaflet.js"></script>
 <script>
@@ -94,12 +119,37 @@ function onPos(p){
   else alertEl.className='';
   lastState=st;
 }
-function onErr(e){locBtn.classList.remove('on');watch=null;alertEl.className='bad';alertEl.textContent=e.code===1?'Luba asukohta kasutada telefoni seadetes':'Asukohta ei õnnestunud leida';setTimeout(()=>alertEl.className='',4000);}
-locBtn.onclick=()=>{
+const askLoc=document.getElementById('askLoc'),denied=document.getElementById('denied');
+const ua=navigator.userAgent,isIOS=/iPhone|iPad|iPod/.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1),isAndroid=/Android/.test(ua);
+const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
+document.getElementById('howto').innerHTML=isIOS?
+ `<p><b>iPhone:</b></p><ol><li>Ava <b>Seaded</b></li><li><b>Privaatsus ja turvalisus</b> → <b>Asukohateenused</b> – lülita sisse</li><li>Keri alla: <b>Safari veebisaidid</b> → vali <b>Rakenduse kasutamisel</b></li></ol><p>Kui avasid äpi Safaris: vajuta aadressiribal <b>aA</b> → <b>Veebisaidi seaded</b> → <b>Asukoht</b> → <b>Luba</b>.</p>`
+ :isAndroid?(standalone?
+ `<p><b>Android:</b></p><ol><li>Hoia sõrme avakuval <b>Saanikaart</b> ikoonil</li><li>Vajuta <b>ⓘ Rakenduse teave</b> → <b>Load</b> → <b>Asukoht</b></li><li>Vali <b>Luba ainult rakenduse kasutamise ajal</b></li></ol><p>Kontrolli ka, et telefoni <b>Asukoht</b> on kiirseadetes sees.</p>`
+ :`<p><b>Android:</b></p><ol><li>Vajuta aadressiriba vasakul olevale ikoonile (lukk või ⚙)</li><li><b>Load</b> → <b>Asukoht</b> → <b>Luba</b></li><li>Laadi leht uuesti</li></ol><p>Kontrolli ka, et telefoni <b>Asukoht</b> on kiirseadetes sees.</p>`)
+ :`<p>Klõpsa aadressiriba vasakul olevale ikoonile → <b>Asukoht</b> → <b>Luba</b> ja laadi leht uuesti.</p>`;
+document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('.dlg').classList.remove('open'));
+function startWatch(){
+  watch=navigator.geolocation.watchPosition(onPos,onErr,{enableHighAccuracy:true,maximumAge:5000,timeout:20000});
+  locBtn.classList.add('on');follow=true;
+}
+function onErr(e){
+  if(watch!==null)navigator.geolocation.clearWatch(watch);
+  locBtn.classList.remove('on');watch=null;
+  if(e.code===1){denied.classList.add('open');return;}
+  alertEl.className='bad';alertEl.textContent='Asukohta ei leitud – kontrolli, et telefoni asukoht (GPS) on sees';setTimeout(()=>alertEl.className='',5000);
+}
+async function permState(){try{return (await navigator.permissions.query({name:'geolocation'})).state}catch(e){return 'unknown'}}
+document.getElementById('askYes').onclick=()=>{askLoc.classList.remove('open');startWatch();};
+document.getElementById('retry').onclick=()=>{denied.classList.remove('open');startWatch();};
+locBtn.onclick=async()=>{
   if(!navigator.geolocation){onErr({code:0});return;}
   if(watch!==null&&!follow){follow=true;if(me)map.setView(me.getLatLng(),Math.max(map.getZoom(),14));return;}
-  if(watch===null){watch=navigator.geolocation.watchPosition(onPos,onErr,{enableHighAccuracy:true,maximumAge:5000,timeout:20000});locBtn.classList.add('on');follow=true;}
-  else{navigator.geolocation.clearWatch(watch);watch=null;locBtn.classList.remove('on');alertEl.className='';}
+  if(watch!==null){navigator.geolocation.clearWatch(watch);watch=null;locBtn.classList.remove('on');alertEl.className='';return;}
+  const st=await permState();
+  if(st==='granted')startWatch();
+  else if(st==='denied')denied.classList.add('open');
+  else askLoc.classList.add('open');
 };
 map.on('dragstart',()=>{follow=false;});
 
