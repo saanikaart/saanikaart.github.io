@@ -17,7 +17,28 @@ html,body{margin:0;height:100%;font:16px/1.4 system-ui,-apple-system,sans-serif;
 #map{position:absolute;inset:0;background:#e8e8e8}
 header{position:absolute;z-index:1000;top:0;left:0;right:0;padding:calc(env(safe-area-inset-top) + 8px) 12px 8px;background:#b3261e;color:#fff;display:flex;align-items:center;gap:10px}
 header h1{font-size:18px;margin:0;flex:1}
-header button{background:#fff3;color:#fff;border:0;border-radius:8px;padding:8px 12px;font:inherit;font-size:15px}
+header button{background:#fff3;color:#fff;border:0;border-radius:8px;padding:8px 9px;font:inherit;font-size:14px;font-weight:600}
+@media(max-width:360px){header h1{font-size:15px}header button{padding:7px 6px;font-size:13px}}
+.fab.recb{bottom:calc(env(safe-area-inset-bottom) + 92px);color:#d32f2f;font-size:22px}
+.fab.recb.on{background:#d32f2f;color:#fff;animation:pulse 1.6s infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 10px #d32f2f33}}
+@media(prefers-reduced-motion:reduce){.fab.recb.on{animation:none}}
+body.planning .fab.recb{display:none}
+#alert{bottom:calc(env(safe-area-inset-bottom) + 160px)!important}
+body.planning #alert{bottom:calc(env(safe-area-inset-bottom) + 260px)!important}
+#live{position:absolute;z-index:1000;left:10px;right:10px;top:calc(env(safe-area-inset-top) + 56px);background:#212121ee;color:#fff;border-radius:12px;padding:10px 12px;display:none;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:6px;align-items:center}
+body.recording #live{display:grid}
+#live div{text-align:center}
+#live b{display:block;font-size:22px;line-height:1.1}
+#live small{font-size:12px;color:#ccc}
+#live button{border:0;border-radius:10px;background:#d32f2f;color:#fff;font:inherit;font-weight:700;padding:10px 12px;min-height:44px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}
+.stats div{background:#f3f3f3;border-radius:10px;padding:8px;text-align:center}
+.stats b{display:block;font-size:20px}
+.stats small{color:#555;font-size:12px}
+.season{background:#212121;color:#fff;border-radius:12px;padding:10px 12px;margin:8px 0}
+.season .stats div{background:#ffffff1a}
+.season .stats small{color:#ccc}
 #alert{position:absolute;z-index:1000;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 90px);padding:14px 16px;border-radius:12px;font-weight:700;font-size:18px;text-align:center;display:none;box-shadow:0 4px 16px #0005}
 #alert.bad{display:block;background:#b3261e;color:#fff}
 #alert.ok{display:block;background:#1e7e34;color:#fff}
@@ -77,7 +98,7 @@ body.planning #alert{bottom:calc(env(safe-area-inset-bottom) + 260px)}
 </head>
 <body>
 <div id="map"></div>
-<header><h1>Saanikaart</h1><button id="routeBtn">Rajad</button><button id="layerBtn">Foto</button><button id="infoBtn">Info</button></header>
+<header><h1>Saanikaart</h1><button id="routeBtn">Rajad</button><button id="ridesBtn">Sõidud</button><button id="layerBtn">Foto</button><button id="infoBtn">Info</button></header>
 <div id="plan">
   <div class="top"><span class="km" id="pKm">0,0 km</span><span class="hint" id="pHint">Puuduta kaarti, et lisada raja punkte</span></div>
   <div class="warn" id="pWarn" hidden></div>
@@ -101,12 +122,34 @@ body.planning #alert{bottom:calc(env(safe-area-inset-bottom) + 260px)}
   <div><span class="sw" style="background:#1e8e3e"></span>Võib sõita</div>
 </div>
 <div id="alert"></div>
+<div id="live">
+  <div><b id="lTime">0:00</b><small>aeg</small></div>
+  <div><b id="lKm">0,0</b><small>km</small></div>
+  <div><b id="lSpd">0</b><small>km/h</small></div>
+  <button id="lStop">■ Lõpeta</button>
+</div>
+<button class="fab recb" id="recBtn" aria-label="Salvesta sõit">⏺</button>
+<div class="dlg" id="rides"><section>
+  <h2>Minu sõidud</h2>
+  <div class="season" id="season"></div>
+  <ul id="sList" style="list-style:none;padding:0;margin:8px 0"></ul>
+  <button class="big" id="sStart" style="background:#d32f2f">⏺ Alusta sõidu salvestamist</button>
+  <button class="later" id="sHide" hidden>Peida sõit kaardilt</button>
+  <button class="later" data-close>Sulge</button>
+</section></div>
+<div class="dlg" id="done"><section>
+  <h2 id="dTitle">Sõit salvestatud</h2>
+  <div id="dStats"></div>
+  <input id="dName" placeholder="Sõidu nimi (nt Lepna tiir)" maxlength="60" style="width:100%;padding:11px 12px;font:inherit;font-size:16px;border:1px solid #ccc;border-radius:10px">
+  <button class="big" id="dOk">Valmis</button>
+</section></div>
 <button class="fab" id="locBtn" aria-label="Minu asukoht">◎</button>
 <div id="info"><section>
   <h2>Saanikaart 2026/27</h2>
   <p><b>Punane</b> = talivili, mootorsaaniga sõitmine keelatud.<br><b>Roheline</b> = põllumees lubab sõita.<br>Märkimata põllul küsi luba omanikult.</p>
   <p>Vajuta ◎, et näha oma asukohta. Kui satud punasele põllule, annab äpp märku.</p>
   <p><b>Rajad:</b> joonista sõit enne välja – puuduta kaarti punkthaaval. Äpp näitab pikkust ja hoiatab, kui rada läheb üle keelatud põllu. Raja saad salvestada ja sõpradele saata.</p>
+  <p><b>Sõidud:</b> vajuta ⏺ enne sõitu – äpp salvestab sinu tegeliku sõiduraja ja näitab km, aega ja kiirusi. Hoia äpp sõidu ajal ekraanil lahti (ekraan jääb ise põlema).</p>
   <p>Paigalda avalehele: iPhone'is <b>Jaga → Lisa avakuvale</b>, Androidis menüüst <b>Installi rakendus</b>. Kord vaadatud kaardiosad töötavad ka ilma levita.</p>
   <p><b>Allikad:</b></p><ul id="src"></ul>
   <p id="upd"></p>
@@ -172,6 +215,7 @@ function onPos(p){
   else if(st==='lubatud'){alertEl.className='ok';alertEl.textContent='Võib sõita';}
   else alertEl.className='';
   lastState=st;
+  if(typeof recPoint==='function')recPoint(p);
 }
 // suund: liikudes GPS-i järgi, seistes kompassi järgi
 let heading=null,gpsHeadAt=0,compassOn=false;
@@ -348,6 +392,100 @@ function openFromHash(){
 }
 window.addEventListener('hashchange',openFromHash);
 if(!openFromHash()){try{const id=localStorage.getItem(SHOWN),r=loadR().find(x=>x.id===id);if(r){shownId=r.id;pts=r.pts;drawRoute();}}catch(e){}}
+
+// ---------- sõidu salvestamine ----------
+const RKEY='saanikaart-soidud',LIVE='saanikaart-poolik';
+const loadS=()=>{try{return JSON.parse(localStorage.getItem(RKEY))||[]}catch(e){return []}};
+const saveS=a=>{try{localStorage.setItem(RKEY,JSON.stringify(a));return true}catch(e){return false}};
+const rideLayer=L.layerGroup().addTo(map);
+const recLine=L.polyline([],{color:'#ff6d00',weight:5,opacity:.9,interactive:false});
+const recBtn=$('recBtn');
+let rec=null,wake=null,liveTimer=null,doneId=null;
+const fmt1=v=>v.toFixed(1).replace('.',',');
+function fmtDur(s){s=Math.max(0,Math.round(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return h?`${h}:${String(m).padStart(2,'0')}:${String(x).padStart(2,'0')}`:`${m}:${String(x).padStart(2,'0')}`;}
+function fmtH(s){const h=Math.floor(s/3600),m=Math.round(s%3600/60);return h?`${h} h ${m} min`:`${m} min`;}
+function rideStats(p,maxGps){
+  let km=0,moving=0,maxSeg=0,red=0,wd=0,wt=0;
+  for(let i=1;i<p.length;i++){
+    const d=hav(p[i-1],p[i]),dt=p[i][2]-p[i-1][2];km+=d;
+    if(dt>0&&dt<120){if(d/(dt/3600)>3)moving+=dt;wd+=d;wt+=dt;if(wt>=5){const v=wd/(wt/3600);if(v<200)maxSeg=Math.max(maxSeg,v);wd=0;wt=0;}}else{wd=0;wt=0;}
+    if(fields.length){const f=fieldAt((p[i-1][1]+p[i][1])/2,(p[i-1][0]+p[i][0])/2);if(f&&f.properties.staatus==='keelatud')red+=d;}
+  }
+  const dur=p.length>1?p[p.length-1][2]-p[0][2]:0;
+  return{km,dur,moving,avg:moving>0?km/(moving/3600):0,max:maxGps>0?maxGps:maxSeg,redKm:red};
+}
+function simplifyT(p,tol){ // Douglas-Peucker, säilitab aja
+  if(p.length<3)return p;const k=Math.cos(p[0][0]*Math.PI/180),keep=new Uint8Array(p.length);keep[0]=keep[p.length-1]=1;const st=[[0,p.length-1]];
+  const dist=(q,a,b)=>{let x=a[1]*k,y=a[0],dx=b[1]*k-x,dy=b[0]-y;if(dx||dy){const t=Math.max(0,Math.min(1,((q[1]*k-x)*dx+(q[0]-y)*dy)/(dx*dx+dy*dy)));x+=dx*t;y+=dy*t;}return Math.hypot(q[1]*k-x,q[0]-y);};
+  while(st.length){const[f,l]=st.pop();let md=0,ix=0;for(let i=f+1;i<l;i++){const d=dist(p[i],p[f],p[l]);if(d>md){md=d;ix=i;}}if(md>tol){keep[ix]=1;st.push([f,ix],[ix,l]);}}
+  return p.filter((_,i)=>keep[i]);
+}
+function persist(){if(!rec)return;try{localStorage.setItem(LIVE,JSON.stringify(rec))}catch(e){}}
+function recPoint(p){
+  if(!rec)return;const c=p.coords;if(c.accuracy>50)return;
+  const pt=[+c.latitude.toFixed(6),+c.longitude.toFixed(6),Math.round((p.timestamp||Date.now())/1000)];
+  const last=rec.pts[rec.pts.length-1];
+  if(last){const d=hav(last,pt),dt=pt[2]-last[2];if(d<0.008)return;if(dt>0&&d/(dt/3600)>250)return;
+    rec.km+=d;rec.spd=c.speed!=null&&!isNaN(c.speed)?c.speed*3.6:(dt>0?d/(dt/3600):0);}
+  if(c.speed!=null&&!isNaN(c.speed)&&c.accuracy<=30&&c.speed*3.6<200)rec.maxGps=Math.max(rec.maxGps,c.speed*3.6);
+  rec.pts.push(pt);recLine.addLatLng(pt);
+  if(rec.pts.length%5===0)persist();
+}
+function updLive(){if(!rec)return;$('lTime').textContent=fmtDur(Date.now()/1000-rec.start);$('lKm').textContent=fmt1(rec.km);$('lSpd').textContent=Math.round(rec.spd||0);}
+async function lockScreen(){try{if('wakeLock' in navigator&&!wake){wake=await navigator.wakeLock.request('screen');wake.addEventListener('release',()=>{wake=null;});}}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&rec)lockScreen();else persist();});
+addEventListener('pagehide',persist);
+function beginRec(r){
+  rec=r;document.body.classList.add('recording');recBtn.classList.add('on');
+  recLine.setLatLngs(rec.pts.map(p=>[p[0],p[1]])).addTo(map);
+  if(watch===null)locBtn.click(); else follow=true;
+  lockScreen();clearInterval(liveTimer);liveTimer=setInterval(updLive,1000);updLive();persist();
+}
+function startRec(){if(rec)return;$('rides').classList.remove('open');beginRec({start:Math.round(Date.now()/1000),pts:[],km:0,spd:0,maxGps:0});toast('Sõidu salvestamine algas – hoia äpp ekraanil lahti','info');}
+function finishRec(){
+  const r=rec;rec=null;clearInterval(liveTimer);document.body.classList.remove('recording');recBtn.classList.remove('on');
+  map.removeLayer(recLine);try{localStorage.removeItem(LIVE)}catch(e){}
+  if(wake){wake.release().catch(()=>{});wake=null;}
+  if(!r||r.pts.length<2||r.km<0.05){toast('Sõit oli liiga lühike – ei salvestatud','bad');return;}
+  const pts=simplifyT(r.pts,0.00002),s=rideStats(r.pts,r.maxGps),d=new Date(r.start*1000);
+  const ride={id:'s'+r.start,name:'',date:`${d.getDate()}.${d.getMonth()+1}.${d.getFullYear()}`,time:`${d.getHours()}:${String(d.getMinutes()).padStart(2,'0')}`,start:r.start,pts,...s};
+  const all=loadS();all.unshift(ride);
+  if(!saveS(all)){all.shift();ride.pts=simplifyT(r.pts,0.0001);all.unshift(ride);saveS(all);}
+  doneId=ride.id;showRide(ride,false);
+  $('dTitle').textContent='Sõit salvestatud';$('dStats').innerHTML=statsHtml(ride);$('dName').value='';$('done').classList.add('open');
+}
+function statsHtml(r){return `<div class="stats"><div><b>${fmt1(r.km)}</b><small>km</small></div><div><b>${fmtDur(r.dur)}</b><small>kogu aeg</small></div><div><b>${fmtDur(r.moving)}</b><small>sõiduaeg</small></div><div><b>${Math.round(r.avg)}</b><small>keskm. km/h</small></div><div><b>${Math.round(r.max)}</b><small>max km/h</small></div><div><b style="color:${r.redKm>0.01?'#b3261e':'inherit'}">${r.redKm>0.01?Math.round(r.redKm*1000)+' m':'0'}</b><small>keelatud põllul</small></div></div>`;}
+$('dOk').onclick=()=>{const n=$('dName').value.trim();if(n){const all=loadS(),r=all.find(x=>x.id===doneId);if(r){r.name=n;saveS(all);}}$('done').classList.remove('open');};
+recBtn.onclick=()=>{if(rec){if(confirm('Lõpetada sõidu salvestamine?'))finishRec();}else startRec();};
+$('lStop').onclick=()=>{if(confirm('Lõpetada sõidu salvestamine?'))finishRec();};
+$('sStart').onclick=startRec;
+function showRide(r,fit=true){rideLayer.clearLayers();L.polyline(r.pts.map(p=>[p[0],p[1]]),{color:'#ff6d00',weight:5,opacity:.9,interactive:false}).addTo(rideLayer);
+  L.marker(r.pts[0],{icon:L.divIcon({className:'',html:'<div class="vx first" style="border-color:#ff6d00;background:#ff6d00"></div>',iconSize:[20,20]}),interactive:false}).addTo(rideLayer);
+  if(fit)map.fitBounds(L.latLngBounds(r.pts.map(p=>[p[0],p[1]])),{padding:[40,40]});$('rides').classList.remove('open');$('sHide').hidden=false;}
+function gpx(r){
+  const pts=r.pts.map(p=>`<trkpt lat="${p[0]}" lon="${p[1]}"><time>${new Date(p[2]*1000).toISOString()}</time></trkpt>`).join('');
+  const x=`<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="Saanikaart" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>${esc(r.name||'Sõit '+r.date)}</name><trkseg>${pts}</trkseg></trk></gpx>`;
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([x],{type:'application/gpx+xml'}));a.download=`saanisoit-${r.date.replace(/\./g,'-')}.gpx`;document.body.appendChild(a);a.click();a.remove();
+}
+function renderRides(){
+  const all=loadS();
+  const tot=all.reduce((a,r)=>({km:a.km+r.km,mv:a.mv+r.moving,max:Math.max(a.max,r.max)}),{km:0,mv:0,max:0});
+  $('season').innerHTML=`<b>Hooaeg kokku</b><div class="stats"><div><b>${Math.round(tot.km)}</b><small>km</small></div><div><b>${all.length}</b><small>sõitu</small></div><div><b>${fmtH(tot.mv)}</b><small>sõiduaeg</small></div></div><small style="color:#ccc">Kiireim: ${Math.round(tot.max)} km/h${all.length?` · pikim sõit ${fmt1(Math.max(...all.map(r=>r.km)))} km`:''}</small>`;
+  $('sList').innerHTML=all.length?all.map(r=>`<li style="border:1px solid #ddd;border-radius:12px;padding:10px 12px;margin:8px 0"><b style="font-size:17px">${esc(r.name||'Sõit')}</b> <small style="color:#666">${esc(r.date)} kell ${esc(r.time||'')}</small>${statsHtml(r)}
+    <div class="acts" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px"><button class="rbtn" data-s="show" data-id="${r.id}">Näita</button><button class="rbtn" data-s="route" data-id="${r.id}">Rajaks</button><button class="rbtn" data-s="gpx" data-id="${r.id}">GPX</button><button class="rbtn" style="color:#b3261e" data-s="del" data-id="${r.id}">Kustuta</button></div></li>`).join('')
+    :'<li style="color:#666">Salvestatud sõite veel pole. Vajuta ⏺ enne sõidu algust.</li>';
+}
+$('sList').onclick=e=>{const b=e.target.closest('button[data-s]');if(!b)return;const all=loadS(),r=all.find(x=>x.id===b.dataset.id);if(!r)return;
+  if(b.dataset.s==='show')showRide(r);
+  else if(b.dataset.s==='gpx')gpx(r);
+  else if(b.dataset.s==='route'){const rr=loadR(),p=simplifyT(r.pts,0.0002).map(q=>[+q[0].toFixed(5),+q[1].toFixed(5)]);const nr={id:'r'+Date.now(),name:(r.name||'Sõit')+' '+r.date,pts:p,km:lenKm(p),bad:0,date:r.date};rr.unshift(nr);saveR(rr);toast(`Lisatud radade hulka: „${nr.name}“`,'ok');$('rides').classList.remove('open');}
+  else if(b.dataset.s==='del'&&confirm('Kustutada see sõit?')){saveS(all.filter(x=>x.id!==r.id));rideLayer.clearLayers();renderRides();}};
+$('ridesBtn').onclick=()=>{if(planning)return;renderRides();$('rides').classList.add('open');};
+$('sHide').onclick=()=>{rideLayer.clearLayers();$('sHide').hidden=true;$('rides').classList.remove('open');};
+// pooleli jäänud sõit (äpp suleti salvestamise ajal)
+try{const live=JSON.parse(localStorage.getItem(LIVE));if(live&&live.pts){
+  if(confirm(`Sõidu salvestamine jäi pooleli (${fmt1(live.km||0)} km). Kas jätkad salvestamist?\n\nOK = jätka · Tühista = lõpeta ja salvesta`))beginRec(live);
+  else{rec=live;finishRec();}}}catch(e){}
 
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
