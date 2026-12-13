@@ -1,5 +1,5 @@
 // Saanikaart: rakendus ja kaardiandmed töötavad ilma levita; vaadatud aluskaardi ruudud jäävad puhvrisse.
-const APP = 'saanikaart-app-v12';
+const APP = 'saanikaart-app-v13';
 const TILES = 'saanikaart-tiles';
 const SHELL = ['./', 'index.html', 'manifest.json', 'vendor/leaflet.js', 'vendor/leaflet.css', 'icons/icon-192.png'];
 
