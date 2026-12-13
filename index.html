@@ -121,6 +121,7 @@ body.planning #alert{bottom:calc(env(safe-area-inset-bottom) + 260px)}
   <div><span class="sw" style="background:#c0392b"></span>Keelatud – talivili</div>
   <div><span class="sw" style="background:#1e8e3e"></span>Võib sõita</div>
   <div><span class="sw" style="background:#42a5f5;outline:1px solid #1565c0"></span>Riigimaantee äär</div>
+  <label style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="vtmaChk" checked style="margin:0;width:16px;height:16px"><span class="sw" style="background:#ce93d8;outline:1px dashed #7b1fa2"></span>Valla tee äär – küsi luba</label>
 </div>
 <div id="alert"></div>
 <div id="live">
@@ -148,7 +149,7 @@ body.planning #alert{bottom:calc(env(safe-area-inset-bottom) + 260px)}
 <button class="fab" id="locBtn" aria-label="Minu asukoht">◎</button>
 <div id="info"><section>
   <h2>Saanikaart 2026/27</h2>
-  <p><b>Punane</b> = talivili, mootorsaaniga sõitmine keelatud.<br><b>Roheline</b> = põllumees lubab sõita.<br>Märkimata põllul küsi luba omanikult.<br><b>Sinine</b> = riigimaantee äärne maa (riigi transpordimaa) – võib sõita ilma loata, aga mitte sõiduteel endal.</p>
+  <p><b>Punane</b> = talivili, mootorsaaniga sõitmine keelatud.<br><b>Roheline</b> = põllumees lubab sõita.<br>Märkimata põllul küsi luba omanikult.<br><b>Sinine</b> = riigimaantee äärne maa (riigi transpordimaa) – võib sõita ilma loata, aga mitte sõiduteel endal.<br><b>Lilla</b> = valla tee äärne maa (valla transpordimaa) – <b>sõitmiseks on vaja valla luba</b>. Kihi saad legendist välja lülitada.</p>
   <details style="margin:8px 0;background:#e3f2fd;border-radius:10px;padding:8px 10px"><summary><b>Kas tee ääres tohib sõita?</b></summary>
   <p style="margin:8px 0 4px">Transpordiameti seisukoht (16.03.2026):</p>
   <ul style="margin:4px 0;padding-left:20px">
@@ -224,6 +225,20 @@ fetch('transpordimaa.geojson').then(r=>r.json()).then(gj=>{
   gj.features.forEach(f=>{let a=180,b=90,c=-180,d=-90;f.geometry.coordinates[0].forEach(([x,y])=>{a=Math.min(a,x);b=Math.min(b,y);c=Math.max(c,x);d=Math.max(d,y);});f.bb=[a,b,c,d];});
   tma=gj.features;tmaLayer.addData(gj);tmaShow();}).catch(()=>{});
 map.on('zoomend',tmaShow);
+// valla transpordimaa – luba annab vald
+let vtma=[],vtmaOn=true;try{vtmaOn=localStorage.getItem('sk-vtma')!=='0'}catch(e){}
+map.createPane('vtma').style.zIndex=345;
+const vtmaLayer=L.geoJSON(null,{pane:'vtma',renderer:L.canvas({padding:.3,pane:'vtma'}),style:{color:'#7b1fa2',weight:1,dashArray:'3 3',fillColor:'#ce93d8',fillOpacity:.3},
+  onEachFeature:(f,l)=>{l.on('click',e=>{L.DomEvent.stop(e);if(planning){addPt(e.latlng);return;}
+    L.popup().setLatLng(e.latlng).setContent(`<b>Valla tee äär – küsi luba</b><br>${esc(f.properties.nimi)}<br><b>${esc(f.properties.vald||'')}</b><br><small>Valla transpordimaa: mootorsaaniga sõitmiseks on vaja valla (maaomaniku) luba. Sõiduteel ja teepeenral sõita ei tohi.</small>`).openOn(map);});}});
+function vtmaShow(){const z=vtmaOn&&map.getZoom()>=12;if(z&&!map.hasLayer(vtmaLayer))vtmaLayer.addTo(map);else if(!z&&map.hasLayer(vtmaLayer))map.removeLayer(vtmaLayer);}
+fetch('valla_transpordimaa.geojson').then(r=>r.json()).then(gj=>{
+  gj.features.forEach(f=>{let a=180,b=90,c=-180,d=-90;f.geometry.coordinates[0].forEach(([x,y])=>{a=Math.min(a,x);b=Math.min(b,y);c=Math.max(c,x);d=Math.max(d,y);});f.bb=[a,b,c,d];});
+  vtma=gj.features;vtmaLayer.addData(gj);vtmaShow();}).catch(()=>{});
+map.on('zoomend',vtmaShow);
+const vChk=document.getElementById('vtmaChk');vChk.checked=vtmaOn;
+vChk.onchange=()=>{vtmaOn=vChk.checked;try{localStorage.setItem('sk-vtma',vtmaOn?'1':'0')}catch(e){}vtmaShow();};
+function vtmaAt(lon,lat){if(!vtmaOn)return null;for(const f of vtma){const b=f.bb;if(lon<b[0]||lon>b[2]||lat<b[1]||lat>b[3])continue;const r=f.geometry.coordinates;if(inRing([lon,lat],r[0])&&!r.slice(1).some(h=>inRing([lon,lat],h)))return f;}return null;}
 function tmaAt(lon,lat){for(const f of tma){const b=f.bb;if(lon<b[0]||lon>b[2]||lat<b[1]||lat>b[3])continue;const r=f.geometry.coordinates;if(inRing([lon,lat],r[0])&&!r.slice(1).some(h=>inRing([lon,lat],h)))return f;}return null;}
 
 // asukoht
@@ -240,6 +255,7 @@ function onPos(p){
   if(st==='keelatud'){alertEl.className='bad';alertEl.textContent='⚠ Oled taliviljapõllul – sõitmine keelatud!';if(lastState!=='keelatud'&&navigator.vibrate)navigator.vibrate([300,150,300]);}
   else if(st==='lubatud'){alertEl.className='ok';alertEl.textContent='Võib sõita';}
   else if(tmaAt(ll[1],ll[0])){alertEl.className='ok';alertEl.textContent='Riigimaantee äär – võib sõita (mitte sõiduteel)';}
+  else if(vtmaAt(ll[1],ll[0])){alertEl.className='info';alertEl.textContent='Valla tee äär – sõitmiseks on vaja valla luba';}
   else alertEl.className='';
   lastState=st;
   if(typeof recPoint==='function')recPoint(p);
