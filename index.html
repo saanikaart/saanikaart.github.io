@@ -44,12 +44,55 @@ header button{background:#fff3;color:#fff;border:0;border-radius:8px;padding:8px
 .dlg .later{display:block;width:100%;margin-top:8px;padding:12px;border:0;border-radius:12px;background:#eee;color:#333;font:inherit}
 .pin{font-size:44px;text-align:center;line-height:1}
 .leaflet-control-attribution{font-size:10px}
+#plan{position:absolute;z-index:1001;left:0;right:0;bottom:0;background:#fff;border-radius:16px 16px 0 0;box-shadow:0 -2px 14px #0004;padding:12px 14px calc(env(safe-area-inset-bottom) + 12px);display:none}
+body.planning #plan{display:block}
+body.planning #legend{display:none}
+body.planning .fab{bottom:calc(env(safe-area-inset-bottom) + 190px)}
+body.planning #alert{bottom:calc(env(safe-area-inset-bottom) + 260px)}
+#plan .top{display:flex;align-items:baseline;gap:10px}
+#plan .km{font-size:26px;font-weight:800}
+#plan .hint{color:#555;font-size:14px;flex:1}
+#plan .warn{margin:6px 0 0;padding:8px 10px;border-radius:8px;font-size:15px;font-weight:600}
+#plan .warn.bad{background:#fde7e5;color:#9b1c13}
+#plan .warn.ok{background:#e6f4ea;color:#1e6b34}
+#plan .row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:10px}
+#plan .row button,.rbtn{min-height:46px;border:0;border-radius:10px;background:#eee;color:#222;font:inherit;font-size:15px;font-weight:600}
+#plan .row .pri{background:#1a73e8;color:#fff}
+#plan input{width:100%;margin-top:8px;padding:11px 12px;font:inherit;font-size:16px;border:1px solid #ccc;border-radius:10px}
+#routes ul{list-style:none;padding:0;margin:8px 0}
+#routes li{border:1px solid #ddd;border-radius:12px;padding:10px 12px;margin:8px 0}
+#routes li b{display:block;font-size:17px}
+#routes li small{color:#666}
+#routes li .acts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:8px}
+#routes li .acts button{min-height:40px;border:0;border-radius:8px;background:#eee;font:inherit;font-size:14px}
+#routes li .acts .del{color:#b3261e}
+#routes .empty{color:#666}
+.vx{width:14px;height:14px;border-radius:50%;background:#fff;border:3px solid #6a1b9a;box-shadow:0 1px 3px #0007}
+.vx.first{background:#6a1b9a}
 .me{width:18px;height:18px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 0 0 2px #1a73e866,0 1px 4px #0008}
 </style>
 </head>
 <body>
 <div id="map"></div>
-<header><h1>Saanikaart 2026/27</h1><button id="layerBtn">Foto</button><button id="infoBtn">Info</button></header>
+<header><h1>Saanikaart</h1><button id="routeBtn">Rajad</button><button id="layerBtn">Foto</button><button id="infoBtn">Info</button></header>
+<div id="plan">
+  <div class="top"><span class="km" id="pKm">0,0 km</span><span class="hint" id="pHint">Puuduta kaarti, et lisada raja punkte</span></div>
+  <div class="warn" id="pWarn" hidden></div>
+  <input id="pName" placeholder="Raja nimi (nt Lepna ring)" maxlength="60">
+  <div class="row">
+    <button id="pUndo">↶ Tagasi</button>
+    <button id="pClear">Tühjenda</button>
+    <button id="pCancel">Loobu</button>
+    <button id="pSave" class="pri">Salvesta</button>
+  </div>
+</div>
+<div class="dlg" id="routes"><section>
+  <h2>Minu rajad</h2>
+  <ul id="rList"></ul>
+  <button class="big" id="rNew">+ Joonista uus rada</button>
+  <button class="later" id="rHide" hidden>Peida rada kaardilt</button>
+  <button class="later" data-close>Sulge</button>
+</section></div>
 <div id="legend">
   <div><span class="sw" style="background:#c0392b"></span>Keelatud – talivili</div>
   <div><span class="sw" style="background:#1e8e3e"></span>Võib sõita</div>
@@ -60,6 +103,7 @@ header button{background:#fff3;color:#fff;border:0;border-radius:8px;padding:8px
   <h2>Saanikaart 2026/27</h2>
   <p><b>Punane</b> = talivili, mootorsaaniga sõitmine keelatud.<br><b>Roheline</b> = põllumees lubab sõita.<br>Märkimata põllul küsi luba omanikult.</p>
   <p>Vajuta ◎, et näha oma asukohta. Kui satud punasele põllule, annab äpp märku.</p>
+  <p><b>Rajad:</b> joonista sõit enne välja – puuduta kaarti punkthaaval. Äpp näitab pikkust ja hoiatab, kui rada läheb üle keelatud põllu. Raja saad salvestada ja sõpradele saata.</p>
   <p>Paigalda avalehele: iPhone'is <b>Jaga → Lisa avakuvale</b>, Androidis menüüst <b>Installi rakendus</b>. Kord vaadatud kaardiosad töötavad ka ilma levita.</p>
   <p><b>Allikad:</b></p><ul id="src"></ul>
   <p id="upd"></p>
@@ -101,7 +145,10 @@ function fieldAt(lon,lat){for(const f of fields){const r=f.geometry.coordinates;
 fetch('fields.geojson').then(r=>r.json()).then(gj=>{
   fields=gj.features;
   L.geoJSON(gj,{style:f=>({color:C[f.properties.staatus]||'#888',weight:2,fillOpacity:.38}),
-    onEachFeature:(f,l)=>{const p=f.properties;l.bindPopup(`<b>${p.staatus==='keelatud'?'KEELATUD – talivili':'Võib sõita'}</b><br>${esc(p.piirkond)}<br><small>${esc(p.allikas)}, ${esc(p.postitatud)}</small>`);}}).addTo(map);
+    onEachFeature:(f,l)=>{const p=f.properties;
+      l.on('click',e=>{L.DomEvent.stop(e);if(planning){addPt(e.latlng);return;}
+        L.popup().setLatLng(e.latlng).setContent(`<b>${p.staatus==='keelatud'?'KEELATUD – talivili':'Võib sõita'}</b><br>${esc(p.piirkond)}<br><small>${esc(p.allikas)}, ${esc(p.postitatud)}</small>`).openOn(map);});}}).addTo(map);
+  if(pts.length)drawRoute();
   const src=new Map();fields.forEach(f=>src.set(f.properties.allikas+f.properties.piirkond,f.properties));
   document.getElementById('src').innerHTML=[...src.values()].map(p=>`<li>${esc(p.piirkond)} – ${esc(p.allikas)} (${esc(p.postitatud)})</li>`).join('');
   if(gj.uuendatud)document.getElementById('upd').textContent='Andmed uuendatud: '+gj.uuendatud;
@@ -167,6 +214,112 @@ const info=document.getElementById('info');
 document.getElementById('infoBtn').onclick=()=>info.classList.add('open');
 document.getElementById('closeInfo').onclick=()=>{info.classList.remove('open');try{localStorage.setItem('seenInfo','1')}catch(e){}};
 try{if(!localStorage.getItem('seenInfo'))info.classList.add('open')}catch(e){}
+
+// ---------- rajad ----------
+const $=id=>document.getElementById(id);
+const routeLayer=L.layerGroup().addTo(map);
+const KEY='saanikaart-rajad',SHOWN='saanikaart-naidatud';
+const loadR=()=>{try{return JSON.parse(localStorage.getItem(KEY))||[]}catch(e){return []}};
+const saveR=a=>{try{localStorage.setItem(KEY,JSON.stringify(a));return true}catch(e){return false}};
+const setShown=id=>{shownId=id;try{id?localStorage.setItem(SHOWN,id):localStorage.removeItem(SHOWN)}catch(e){}};
+function hav(a,b){const r=Math.PI/180,dl=(b[0]-a[0])*r,dn=(b[1]-a[1])*r,x=Math.sin(dl/2)**2+Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin(dn/2)**2;return 12742*Math.asin(Math.sqrt(x));}
+const lenKm=p=>p.reduce((s,q,i)=>i?s+hav(p[i-1],q):0,0);
+const fmtKm=k=>k.toFixed(1).replace('.',',')+' km';
+function segX(a,b,c,d){const o=(p,q,r)=>Math.sign((q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0]));return o(a,b,c)!==o(a,b,d)&&o(c,d,a)!==o(c,d,b);}
+function bb(f){if(!f._bb){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const[x,y]of f.geometry.coordinates[0]){x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);}f._bb=[x0,y0,x1,y1];}return f._bb;}
+function segHits(a,b){
+  const A=[a[1],a[0]],B=[b[1],b[0]],hit=[];
+  for(const f of fields){
+    if(f.properties.staatus!=='keelatud')continue;
+    const[x0,y0,x1,y1]=bb(f);
+    if(Math.max(A[0],B[0])<x0||Math.min(A[0],B[0])>x1||Math.max(A[1],B[1])<y0||Math.min(A[1],B[1])>y1)continue;
+    const rings=f.geometry.coordinates;
+    let h=inRing(A,rings[0])||inRing(B,rings[0]);
+    for(const r of rings){if(h)break;for(let i=1;i<r.length;i++)if(segX(A,B,r[i-1],r[i])){h=true;break;}}
+    if(h)hit.push(f);
+  }
+  return hit;
+}
+let planning=false,pts=[],editId=null,shownId=null;
+function drawRoute(){
+  routeLayer.clearLayers();
+  const bad=new Set();
+  for(let i=1;i<pts.length;i++){
+    const h=segHits(pts[i-1],pts[i]);h.forEach(f=>bad.add(f));
+    L.polyline([pts[i-1],pts[i]],{color:h.length?'#ff1744':'#6a1b9a',weight:h.length?7:5,opacity:.95,dashArray:h.length?'10 8':null,interactive:false}).addTo(routeLayer);
+  }
+  if(planning)pts.forEach((p,i)=>L.marker(p,{icon:L.divIcon({className:'',html:`<div class="vx${i?'':' first'}"></div>`,iconSize:[20,20]}),interactive:false}).addTo(routeLayer));
+  else if(pts.length){L.marker(pts[0],{icon:L.divIcon({className:'',html:'<div class="vx first"></div>',iconSize:[20,20]}),interactive:false}).addTo(routeLayer);}
+  const km=lenKm(pts);
+  $('pKm').textContent=fmtKm(km);
+  const w=$('pWarn');
+  if(pts.length<2){w.hidden=true;$('pHint').textContent=pts.length?'Lisa järgmine punkt':'Puuduta kaarti, et lisada raja punkte';}
+  else{$('pHint').textContent=pts.length+' punkti';w.hidden=false;
+    if(bad.size){w.className='warn bad';w.textContent=`⚠ Rada läbib ${bad.size} keelatud põldu (punane katkendjoon) – muuda rada`;}
+    else{w.className='warn ok';w.textContent='✓ Rada ei läbi teadaolevaid keelatud põlde';}}
+  return{km,bad:bad.size};
+}
+function addPt(ll){pts.push([+ll.lat.toFixed(5),+ll.lng.toFixed(5)]);drawRoute();}
+map.on('click',e=>{if(planning)addPt(e.latlng);});
+function startPlan(r){
+  planning=true;document.body.classList.add('planning');map.closePopup();
+  editId=r?r.id:null;pts=r?r.pts.map(p=>p.slice()):[];$('pName').value=r?r.name:'';
+  $('routes').classList.remove('open');drawRoute();
+}
+function endPlan(){planning=false;document.body.classList.remove('planning');editId=null;
+  const s=loadR().find(x=>x.id===shownId);pts=s?s.pts:[];drawRoute();}
+$('pUndo').onclick=()=>{pts.pop();drawRoute();};
+$('pClear').onclick=()=>{if(pts.length&&confirm('Kustutada kõik punktid?')){pts=[];drawRoute();}};
+$('pCancel').onclick=endPlan;
+$('pSave').onclick=()=>{
+  if(pts.length<2){$('pHint').textContent='Lisa vähemalt 2 punkti';return;}
+  const d=new Date(),dd=`${d.getDate()}.${d.getMonth()+1}.${d.getFullYear()}`;
+  const name=$('pName').value.trim()||'Rada '+dd;
+  const all=loadR();const {km,bad}=drawRoute();
+  const r={id:editId||('r'+Date.now()),name,pts:pts.map(p=>p.slice()),km,bad,date:dd};
+  const i=all.findIndex(x=>x.id===r.id);if(i>=0)all[i]=r;else all.unshift(r);
+  if(!saveR(all))alert('Salvestamine ei õnnestunud (brauseri mälu on keelatud).');
+  setShown(r.id);endPlan();toast(`Rada „${name}“ salvestatud`,'ok');
+};
+function toast(t,c){alertEl.className=c||'info';alertEl.textContent=t;setTimeout(()=>{if(alertEl.textContent===t)alertEl.className='';},3500);}
+function showRoute(r){setShown(r.id);pts=r.pts;drawRoute();if(pts.length>1)map.fitBounds(L.latLngBounds(pts),{padding:[40,40]});$('routes').classList.remove('open');}
+// jagamine: #r=nimi~lat,lng,dlat,dlng,... (täisarvud 1e-5 kraadi)
+function encodeR(r){let pl=0,pn=0;const a=[];r.pts.forEach(([la,ln])=>{const x=Math.round(la*1e5),y=Math.round(ln*1e5);a.push(x-pl,y-pn);pl=x;pn=y;});return encodeURIComponent(r.name)+'~'+a.join(',');}
+function decodeR(s){const k=s.lastIndexOf('~');if(k<0)return null;let n=s.slice(0,k);const c=s.slice(k+1);try{n=decodeURIComponent(n)}catch(e){n=''}const v=c.split(',').map(Number);if(v.length<4||v.some(isNaN))return null;const p=[];let la=0,ln=0;for(let i=0;i+1<v.length;i+=2){la+=v[i];ln+=v[i+1];p.push([la/1e5,ln/1e5]);}return{name:n.slice(0,60)||'Saadetud rada',pts:p};}
+async function shareR(r){
+  const url=location.origin+location.pathname+'#r='+encodeR(r);
+  const text=`Saanirada „${r.name}“ (${fmtKm(r.km)}) – ava Saanikaardis:`;
+  try{if(navigator.share){await navigator.share({title:r.name,text,url});return;}}catch(e){if(e.name==='AbortError')return;}
+  try{await navigator.clipboard.writeText(url);toast('Raja link kopeeritud – kleebi see sõnumisse');}catch(e){prompt('Kopeeri raja link:',url);}
+}
+function renderList(){
+  const all=loadR();
+  if(fields.length)all.forEach(r=>{const s=new Set();for(let i=1;i<r.pts.length;i++)segHits(r.pts[i-1],r.pts[i]).forEach(f=>s.add(f));r.bad=s.size;});
+  $('rList').innerHTML=all.length?all.map(r=>`<li><b>${esc(r.name)}</b><small>${fmtKm(r.km)} · ${esc(r.date)}${r.bad?` · <span style="color:#b3261e">⚠ läbib ${r.bad} keelatud põldu</span>`:''}${r.id===shownId?' · <b style="display:inline;color:#6a1b9a">kaardil</b>':''}</small>
+    <div class="acts"><button data-a="show" data-id="${r.id}">Näita</button><button data-a="edit" data-id="${r.id}">Muuda</button><button data-a="share" data-id="${r.id}">Saada</button><button class="del" data-a="del" data-id="${r.id}">Kustuta</button></div></li>`).join('')
+    :'<li class="empty" style="border:0;padding:0">Sul pole veel ühtegi rada. Joonista esimene!</li>';
+  $('rHide').hidden=!shownId;
+}
+$('rList').onclick=e=>{const b=e.target.closest('button[data-a]');if(!b)return;const all=loadR(),r=all.find(x=>x.id===b.dataset.id);if(!r)return;
+  if(b.dataset.a==='show')showRoute(r);
+  else if(b.dataset.a==='edit')startPlan(r);
+  else if(b.dataset.a==='share')shareR(r);
+  else if(b.dataset.a==='del'&&confirm(`Kustutada rada „${r.name}“?`)){saveR(all.filter(x=>x.id!==r.id));if(shownId===r.id){setShown(null);pts=[];drawRoute();}renderList();}};
+$('routeBtn').onclick=()=>{if(planning)return;renderList();$('routes').classList.add('open');};
+$('rNew').onclick=()=>startPlan(null);
+$('rHide').onclick=()=>{setShown(null);pts=[];drawRoute();$('routes').classList.remove('open');};
+// avamisel: saadetud rada või viimati näidatud rada
+function openFromHash(){
+  if(!location.hash.startsWith('#r='))return false;
+  const r=decodeR(location.hash.slice(3));history.replaceState(null,'',location.pathname);
+  if(!r)return false;
+  const all=loadR();const code=encodeR({name:r.name,pts:r.pts});
+  let ex=all.find(x=>encodeR(x)===code);
+  if(!ex){ex={id:'r'+Date.now(),name:r.name,pts:r.pts,km:lenKm(r.pts),bad:0,date:'saadetud'};all.unshift(ex);saveR(all);}
+  showRoute(ex);toast(`Rada „${ex.name}“ lisatud sinu radadesse`,'ok');return true;
+}
+window.addEventListener('hashchange',openFromHash);
+if(!openFromHash()){try{const id=localStorage.getItem(SHOWN),r=loadR().find(x=>x.id===id);if(r){shownId=r.id;pts=r.pts;drawRoute();}}catch(e){}}
 
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
