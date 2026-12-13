@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="et">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#b3261e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Saanikaart">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<title>Saanikaart 2026/27</title>
+<link rel="stylesheet" href="vendor/leaflet.css">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;font:16px/1.4 system-ui,-apple-system,sans-serif;overflow:hidden}
+#map{position:absolute;inset:0;background:#e8e8e8}
+header{position:absolute;z-index:1000;top:0;left:0;right:0;padding:calc(env(safe-area-inset-top) + 8px) 12px 8px;background:#b3261e;color:#fff;display:flex;align-items:center;gap:10px}
+header h1{font-size:18px;margin:0;flex:1}
+header button{background:#fff3;color:#fff;border:0;border-radius:8px;padding:8px 12px;font:inherit;font-size:15px}
+#alert{position:absolute;z-index:1000;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 90px);padding:14px 16px;border-radius:12px;font-weight:700;font-size:18px;text-align:center;display:none;box-shadow:0 4px 16px #0005}
+#alert.bad{display:block;background:#b3261e;color:#fff}
+#alert.ok{display:block;background:#1e7e34;color:#fff}
+.fab{position:absolute;z-index:1000;right:12px;bottom:calc(env(safe-area-inset-bottom) + 24px);width:56px;height:56px;border-radius:50%;border:0;background:#fff;box-shadow:0 2px 10px #0006;font-size:26px;display:grid;place-items:center}
+.fab.on{background:#1a73e8;color:#fff}
+#legend{position:absolute;z-index:1000;left:12px;bottom:calc(env(safe-area-inset-bottom) + 24px);background:#fffe;border-radius:10px;padding:8px 12px;box-shadow:0 2px 8px #0004;font-size:14px}
+#legend div{display:flex;align-items:center;gap:8px}
+.sw{width:16px;height:16px;border-radius:3px}
+#info{position:absolute;z-index:2000;inset:0;background:#000a;display:none;align-items:center;justify-content:center;padding:20px}
+#info.open{display:flex}
+#info section{background:#fff;border-radius:14px;padding:20px;max-width:440px;max-height:85vh;overflow:auto}
+#info h2{margin:0 0 10px;font-size:20px}
+#info button{margin-top:12px;width:100%;padding:12px;border:0;border-radius:10px;background:#b3261e;color:#fff;font:inherit;font-weight:700}
+#info li{margin:4px 0}
+.leaflet-control-attribution{font-size:10px}
+.me{width:18px;height:18px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 0 0 2px #1a73e866,0 1px 4px #0008}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<header><h1>Saanikaart 2026/27</h1><button id="layerBtn">Foto</button><button id="infoBtn">Info</button></header>
+<div id="legend">
+  <div><span class="sw" style="background:#c0392b"></span>Keelatud – talivili</div>
+  <div><span class="sw" style="background:#1e8e3e"></span>Võib sõita</div>
+</div>
+<div id="alert"></div>
+<button class="fab" id="locBtn" aria-label="Minu asukoht">◎</button>
+<div id="info"><section>
+  <h2>Saanikaart 2026/27</h2>
+  <p><b>Punane</b> = talivili, mootorsaaniga sõitmine keelatud.<br><b>Roheline</b> = põllumees lubab sõita.<br>Märkimata põllul küsi luba omanikult.</p>
+  <p>Vajuta ◎, et näha oma asukohta. Kui satud punasele põllule, annab äpp märku.</p>
+  <p>Paigalda avalehele: iPhone'is <b>Jaga → Lisa avakuvale</b>, Androidis menüüst <b>Installi rakendus</b>. Kord vaadatud kaardiosad töötavad ka ilma levita.</p>
+  <p><b>Allikad:</b></p><ul id="src"></ul>
+  <p id="upd"></p>
+  <button id="closeInfo">Selge</button>
+</section></div>
+<script src="vendor/leaflet.js"></script>
+<script>
+{
+const C={keelatud:'#c0392b',lubatud:'#1e8e3e'};
+const base={
+  kaart:L.tileLayer('https://tiles.maaamet.ee/tm/tms/1.0.0/kaart@GMC/{z}/{x}/{y}.png',{tms:true,minZoom:6,maxZoom:18,maxNativeZoom:18,attribution:'© Maa- ja Ruumiamet'}),
+  foto:L.tileLayer('https://tiles.maaamet.ee/tm/tms/1.0.0/foto@GMC/{z}/{x}/{y}.jpg',{tms:true,minZoom:6,maxZoom:18,maxNativeZoom:18,attribution:'© Maa- ja Ruumiamet'})
+};
+let cur='kaart';
+const map=L.map('map',{zoomControl:false,layers:[base.kaart],center:[59.31,26.3],zoom:12});
+const layerBtn=document.getElementById('layerBtn');
+layerBtn.onclick=()=>{map.removeLayer(base[cur]);cur=cur==='kaart'?'foto':'kaart';base[cur].addTo(map);base[cur].bringToBack();layerBtn.textContent=cur==='kaart'?'Foto':'Kaart';};
+
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+let fields=[];
+function inRing(pt,ring){let x=pt[0],y=pt[1],ins=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){const xi=ring[i][0],yi=ring[i][1],xj=ring[j][0],yj=ring[j][1];if(((yi>y)!==(yj>y))&&(x<(xj-xi)*(y-yi)/(yj-yi)+xi))ins=!ins;}return ins;}
+function fieldAt(lon,lat){for(const f of fields){const r=f.geometry.coordinates;if(inRing([lon,lat],r[0])&&!r.slice(1).some(h=>inRing([lon,lat],h)))return f;}return null;}
+
+fetch('fields.geojson').then(r=>r.json()).then(gj=>{
+  fields=gj.features;
+  L.geoJSON(gj,{style:f=>({color:C[f.properties.staatus]||'#888',weight:2,fillOpacity:.38}),
+    onEachFeature:(f,l)=>{const p=f.properties;l.bindPopup(`<b>${p.staatus==='keelatud'?'KEELATUD – talivili':'Võib sõita'}</b><br>${esc(p.piirkond)}<br><small>${esc(p.allikas)}, ${esc(p.postitatud)}</small>`);}}).addTo(map);
+  const src=new Map();fields.forEach(f=>src.set(f.properties.allikas+f.properties.piirkond,f.properties));
+  document.getElementById('src').innerHTML=[...src.values()].map(p=>`<li>${esc(p.piirkond)} – ${esc(p.allikas)} (${esc(p.postitatud)})</li>`).join('');
+  if(gj.uuendatud)document.getElementById('upd').textContent='Andmed uuendatud: '+gj.uuendatud;
+}).catch(()=>{});
+
+// asukoht
+const locBtn=document.getElementById('locBtn'),alertEl=document.getElementById('alert');
+let me=null,acc=null,watch=null,follow=true,lastState='';
+function onPos(p){
+  const ll=[p.coords.latitude,p.coords.longitude];
+  if(!me){me=L.marker(ll,{icon:L.divIcon({className:'',html:'<div class="me"></div>',iconSize:[24,24]}),zIndexOffset:1000}).addTo(map);acc=L.circle(ll,{radius:p.coords.accuracy,color:'#1a73e8',weight:1,fillOpacity:.1}).addTo(map);map.setView(ll,Math.max(map.getZoom(),14));}
+  else{me.setLatLng(ll);acc.setLatLng(ll).setRadius(p.coords.accuracy);if(follow)map.panTo(ll);}
+  const f=fieldAt(ll[1],ll[0]),st=f?f.properties.staatus:'';
+  if(st==='keelatud'){alertEl.className='bad';alertEl.textContent='⚠ Oled taliviljapõllul – sõitmine keelatud!';if(lastState!=='keelatud'&&navigator.vibrate)navigator.vibrate([300,150,300]);}
+  else if(st==='lubatud'){alertEl.className='ok';alertEl.textContent='Võib sõita';}
+  else alertEl.className='';
+  lastState=st;
+}
+function onErr(e){locBtn.classList.remove('on');watch=null;alertEl.className='bad';alertEl.textContent=e.code===1?'Luba asukohta kasutada telefoni seadetes':'Asukohta ei õnnestunud leida';setTimeout(()=>alertEl.className='',4000);}
+locBtn.onclick=()=>{
+  if(!navigator.geolocation){onErr({code:0});return;}
+  if(watch!==null&&!follow){follow=true;if(me)map.setView(me.getLatLng(),Math.max(map.getZoom(),14));return;}
+  if(watch===null){watch=navigator.geolocation.watchPosition(onPos,onErr,{enableHighAccuracy:true,maximumAge:5000,timeout:20000});locBtn.classList.add('on');follow=true;}
+  else{navigator.geolocation.clearWatch(watch);watch=null;locBtn.classList.remove('on');alertEl.className='';}
+};
+map.on('dragstart',()=>{follow=false;});
+
+const info=document.getElementById('info');
+document.getElementById('infoBtn').onclick=()=>info.classList.add('open');
+document.getElementById('closeInfo').onclick=()=>{info.classList.remove('open');try{localStorage.setItem('seenInfo','1')}catch(e){}};
+try{if(!localStorage.getItem('seenInfo'))info.classList.add('open')}catch(e){}
+
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
