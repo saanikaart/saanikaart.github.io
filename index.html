@@ -120,6 +120,7 @@ body.planning #alert{bottom:calc(env(safe-area-inset-bottom) + 260px)}
 <div id="legend">
   <div><span class="sw" style="background:#c0392b"></span>Keelatud – talivili</div>
   <div><span class="sw" style="background:#1e8e3e"></span>Võib sõita</div>
+  <div><span class="sw" style="background:#42a5f5;outline:1px solid #1565c0"></span>Riigimaantee äär</div>
 </div>
 <div id="alert"></div>
 <div id="live">
@@ -147,7 +148,15 @@ body.planning #alert{bottom:calc(env(safe-area-inset-bottom) + 260px)}
 <button class="fab" id="locBtn" aria-label="Minu asukoht">◎</button>
 <div id="info"><section>
   <h2>Saanikaart 2026/27</h2>
-  <p><b>Punane</b> = talivili, mootorsaaniga sõitmine keelatud.<br><b>Roheline</b> = põllumees lubab sõita.<br>Märkimata põllul küsi luba omanikult.</p>
+  <p><b>Punane</b> = talivili, mootorsaaniga sõitmine keelatud.<br><b>Roheline</b> = põllumees lubab sõita.<br>Märkimata põllul küsi luba omanikult.<br><b>Sinine</b> = riigimaantee äärne maa (riigi transpordimaa) – võib sõita ilma loata, aga mitte sõiduteel endal.</p>
+  <details style="margin:8px 0;background:#e3f2fd;border-radius:10px;padding:8px 10px"><summary><b>Kas tee ääres tohib sõita?</b></summary>
+  <p style="margin:8px 0 4px">Transpordiameti seisukoht (16.03.2026):</p>
+  <ul style="margin:4px 0;padding-left:20px">
+   <li><b>Riigi transpordimaal</b> (riigimaantee äärne maa) <b>võib</b> maastikusõidukiga, ka mootorsaaniga, <b>sõita ilma eraldi loata</b> – riigi transpordimaa on avalikus kasutuses.</li>
+   <li>Tee kõrval olev haljasala <b>ei ole tee osa</b>. Tee osa on sõidutee, teepeenar ning eraldus- ja haljasribad – seal mootorsaaniga sõita ei tohi.</li>
+   <li>Väljaspool teed on mujal vaja maaomaniku või -valdaja luba (liiklusseadus § 153 lg 1).</li>
+  </ul>
+  <p style="font-size:13px;color:#555;margin:4px 0">Sinine kiht näitab riigi omandis olevat transpordimaad Maa- ja Ruumiameti katastri järgi (praegu Rakvere ümbrus). Valla- ja erateede äär ei ole sinisega märgitud – seal küsi luba omanikult. Raudteemaal sõita ei tohi.</p></details>
   <p>Vajuta ◎, et näha oma asukohta. Kui satud punasele põllule, annab äpp märku.</p>
   <p><b>Rajad:</b> joonista sõit enne välja – puuduta kaarti punkthaaval. Äpp näitab pikkust ja hoiatab, kui rada läheb üle keelatud põllu. Raja saad salvestada ja sõpradele saata.</p>
   <p><b>Sõidud:</b> vajuta ⏺ enne sõitu – äpp salvestab sinu tegeliku sõiduraja ja näitab km, aega ja kiirusi. Hoia äpp sõidu ajal ekraanil lahti (ekraan jääb ise põlema).</p>
@@ -204,6 +213,19 @@ fetch('fields.geojson').then(r=>r.json()).then(gj=>{
   if(gj.uuendatud)document.getElementById('upd').textContent='Andmed uuendatud: '+gj.uuendatud;
 }).catch(()=>{});
 
+// riigi transpordimaa (riigimaantee äär) – Transpordiamet 16.03.2026: võib sõita ilma loata
+let tma=[];
+map.createPane('tma').style.zIndex=350;
+const tmaLayer=L.geoJSON(null,{pane:'tma',renderer:L.canvas({padding:.3,pane:'tma'}),style:{color:'#1565c0',weight:1,fillColor:'#42a5f5',fillOpacity:.28},
+  onEachFeature:(f,l)=>{l.on('click',e=>{L.DomEvent.stop(e);if(planning){addPt(e.latlng);return;}
+    L.popup().setLatLng(e.latlng).setContent(`<b>Riigimaantee äär – võib sõita</b><br>${esc(f.properties.nimi)}<br><small>Riigi transpordimaa: mootorsaaniga võib sõita ilma loata, aga <b>mitte sõiduteel ega teepeenral</b>. (Transpordiamet 16.03.2026)</small>`).openOn(map);});}});
+function tmaShow(){const z=map.getZoom()>=12;if(z&&!map.hasLayer(tmaLayer)){tmaLayer.addTo(map);}else if(!z&&map.hasLayer(tmaLayer))map.removeLayer(tmaLayer);}
+fetch('transpordimaa.geojson').then(r=>r.json()).then(gj=>{
+  gj.features.forEach(f=>{let a=180,b=90,c=-180,d=-90;f.geometry.coordinates[0].forEach(([x,y])=>{a=Math.min(a,x);b=Math.min(b,y);c=Math.max(c,x);d=Math.max(d,y);});f.bb=[a,b,c,d];});
+  tma=gj.features;tmaLayer.addData(gj);tmaShow();}).catch(()=>{});
+map.on('zoomend',tmaShow);
+function tmaAt(lon,lat){for(const f of tma){const b=f.bb;if(lon<b[0]||lon>b[2]||lat<b[1]||lat>b[3])continue;const r=f.geometry.coordinates;if(inRing([lon,lat],r[0])&&!r.slice(1).some(h=>inRing([lon,lat],h)))return f;}return null;}
+
 // asukoht
 const locBtn=document.getElementById('locBtn'),alertEl=document.getElementById('alert');
 let me=null,acc=null,watch=null,follow=true,lastState='';
@@ -217,6 +239,7 @@ function onPos(p){
   const f=fieldAt(ll[1],ll[0]),st=f?f.properties.staatus:'';
   if(st==='keelatud'){alertEl.className='bad';alertEl.textContent='⚠ Oled taliviljapõllul – sõitmine keelatud!';if(lastState!=='keelatud'&&navigator.vibrate)navigator.vibrate([300,150,300]);}
   else if(st==='lubatud'){alertEl.className='ok';alertEl.textContent='Võib sõita';}
+  else if(tmaAt(ll[1],ll[0])){alertEl.className='ok';alertEl.textContent='Riigimaantee äär – võib sõita (mitte sõiduteel)';}
   else alertEl.className='';
   lastState=st;
   if(typeof recPoint==='function')recPoint(p);
