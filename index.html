@@ -76,9 +76,6 @@ body.planning #alert{bottom:calc(env(safe-area-inset-bottom) + 260px)}
 #plan .warn{margin:6px 0 0;padding:8px 10px;border-radius:8px;font-size:15px;font-weight:600}
 #plan .warn.bad{background:#fde7e5;color:#9b1c13}
 #plan .warn.ok{background:#e6f4ea;color:#1e6b34}
-#plan .warn.info{background:#e8f0fe;color:#174ea6;font-weight:500}
-#plan .auto{width:100%;min-height:46px;margin-top:8px;border:0;border-radius:10px;background:#1e8e3e;color:#fff;font:inherit;font-size:16px;font-weight:700}
-#plan .auto:disabled{background:#9e9e9e}
 #plan .row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:10px}
 #plan .row button,.rbtn{min-height:46px;border:0;border-radius:10px;background:#eee;color:#222;font:inherit;font-size:15px;font-weight:600}
 #plan .row .pri{background:#1a73e8;color:#fff}
@@ -105,7 +102,6 @@ body.planning #alert{bottom:calc(env(safe-area-inset-bottom) + 260px)}
 <div id="plan">
   <div class="top"><span class="km" id="pKm">0,0 km</span><span class="hint" id="pHint">Puuduta kaarti, et lisada raja punkte</span></div>
   <div class="warn" id="pWarn" hidden></div>
-  <button id="pAuto" class="auto">🧭 Leia rada automaatselt</button>
   <input id="pName" placeholder="Raja nimi (nt Lepna ring)" maxlength="60">
   <div class="row">
     <button id="pUndo">↶ Tagasi</button>
@@ -163,7 +159,7 @@ body.planning #alert{bottom:calc(env(safe-area-inset-bottom) + 260px)}
   </ul>
   <p style="font-size:13px;color:#555;margin:4px 0">Sinine kiht näitab riigi omandis olevat transpordimaad Maa- ja Ruumiameti katastri järgi (praegu Rakvere ümbrus), millest on välja lõigatud tee ise (sõidutee laius + 1 m varu). Teepeenra täpset serva andmetes pole – hoia tee servast eemale. Valla- ja erateede äär ei ole sinisega märgitud – seal küsi luba omanikult. Raudteemaal sõita ei tohi.</p></details>
   <p>Vajuta ◎, et näha oma asukohta. Kui satud punasele põllule, annab äpp märku.</p>
-  <p><b>Rajad:</b> joonista sõit enne välja – puuduta kaarti punkthaaval. Äpp näitab pikkust ja hoiatab, kui rada läheb üle keelatud põllu. Raja saad salvestada ja sõpradele saata.<br><b>🧭 Automaatne rada:</b> puuduta algus- ja sihtpunkti ning vajuta <b>Leia rada automaatselt</b>. Äpp otsib tee, mis väldib punaseid põlde, õuesid, veekogusid ja raudteed, eelistab rohelisi põlde ja teeääri, ületab teid risti ja hoiab metsast võimalusel eemale. Märkimata maa jaoks küsi ikka omanikult luba.</p>
+  <p><b>Rajad:</b> joonista sõit enne välja – puuduta kaarti punkthaaval. Äpp näitab pikkust ja hoiatab, kui rada läheb üle keelatud põllu. Raja saad salvestada ja sõpradele saata.</p>
   <p><b>Sõidud:</b> vajuta ⏺ enne sõitu – äpp salvestab sinu tegeliku sõiduraja ja näitab km, aega ja kiirusi. Hoia äpp sõidu ajal ekraanil lahti (ekraan jääb ise põlema).</p>
   <div class="apk" data-apk></div>
   <p>Paigalda avalehele: iPhone'is <b>Jaga → Lisa avakuvale</b>, Androidis menüüst <b>Installi rakendus</b>. Kord vaadatud kaardiosad töötavad ka ilma levita.</p>
@@ -369,29 +365,28 @@ function drawRoute(){
     const h=segHits(pts[i-1],pts[i]);h.forEach(f=>bad.add(f));
     L.polyline([pts[i-1],pts[i]],{color:h.length?'#ff1744':'#6a1b9a',weight:h.length?7:5,opacity:.95,dashArray:h.length?'10 8':null,interactive:false}).addTo(routeLayer);
   }
-  if(planning)pts.forEach((p,i)=>p[2]||L.marker(p,{icon:L.divIcon({className:'',html:`<div class="vx${i?'':' first'}"></div>`,iconSize:[20,20]}),interactive:false}).addTo(routeLayer));
+  if(planning)pts.forEach((p,i)=>L.marker(p,{icon:L.divIcon({className:'',html:`<div class="vx${i?'':' first'}"></div>`,iconSize:[20,20]}),interactive:false}).addTo(routeLayer));
   else if(pts.length){L.marker(pts[0],{icon:L.divIcon({className:'',html:'<div class="vx first"></div>',iconSize:[20,20]}),interactive:false}).addTo(routeLayer);}
   const km=lenKm(pts);
   $('pKm').textContent=fmtKm(km);
   const w=$('pWarn');
-  if(pts.length<2){w.hidden=true;$('pHint').textContent=pts.length?'Puuduta sihtpunkti, siis vajuta 🧭 või lisa ise punkte':'Puuduta kaardil algus- ja sihtpunkti';}
-  else{$('pHint').textContent=pts.filter(p=>!p[2]).length+' punkti';w.hidden=false;
+  if(pts.length<2){w.hidden=true;$('pHint').textContent=pts.length?'Lisa järgmine punkt':'Puuduta kaarti, et lisada raja punkte';}
+  else{$('pHint').textContent=pts.length+' punkti';w.hidden=false;
     if(bad.size){w.className='warn bad';w.textContent=`⚠ Rada läbib ${bad.size} keelatud põldu (punane katkendjoon) – muuda rada`;}
     else{w.className='warn ok';w.textContent='✓ Rada ei läbi teadaolevaid keelatud põlde';}}
   return{km,bad:bad.size};
 }
-let hist=[];
-function addPt(ll){hist.push(pts.map(p=>p.slice()));pts.push([+ll.lat.toFixed(5),+ll.lng.toFixed(5)]);autoInfo=null;drawRoute();}
+function addPt(ll){pts.push([+ll.lat.toFixed(5),+ll.lng.toFixed(5)]);drawRoute();}
 map.on('click',e=>{if(planning)addPt(e.latlng);});
 function startPlan(r){
   planning=true;document.body.classList.add('planning');map.closePopup();
-  hist=[];autoInfo=null;editId=r?r.id:null;pts=r?r.pts.map(p=>p.slice()):[];$('pName').value=r?r.name:'';
+  editId=r?r.id:null;pts=r?r.pts.map(p=>p.slice()):[];$('pName').value=r?r.name:'';
   $('routes').classList.remove('open');drawRoute();
 }
 function endPlan(){planning=false;document.body.classList.remove('planning');editId=null;
   const s=loadR().find(x=>x.id===shownId);pts=s?s.pts:[];drawRoute();}
-$('pUndo').onclick=()=>{if(hist.length)pts=hist.pop();else pts.pop();autoInfo=null;drawRoute();};
-$('pClear').onclick=()=>{if(pts.length&&confirm('Kustutada kõik punktid?')){hist.push(pts.map(p=>p.slice()));pts=[];autoInfo=null;drawRoute();}};
+$('pUndo').onclick=()=>{pts.pop();drawRoute();};
+$('pClear').onclick=()=>{if(pts.length&&confirm('Kustutada kõik punktid?')){pts=[];drawRoute();}};
 $('pCancel').onclick=endPlan;
 $('pSave').onclick=()=>{
   if(pts.length<2){$('pHint').textContent='Lisa vähemalt 2 punkti';return;}
@@ -404,110 +399,6 @@ $('pSave').onclick=()=>{
   if(!saveR(all))alert('Salvestamine ei õnnestunud (brauseri mälu on keelatud).');
   setShown(r.id);endPlan();toast(`Rada „${name}“ salvestatud`,'ok');
 };
-// ---------- automaatne rajaleidja ----------
-// Ruudustik ~10 m, igal ruudul hind meetri kohta kaardi tingmärkide järgi; A* leiab odavaima tee.
-let autoInfo=null,autoBusy=false;
-const RC=[ // klass, hind/m (järjekord = tähtsus, eespool võidab)
- ['red',2000],['water',600],['yard',600],['rail',120],['road',40],['ditch',14],['green',1],['tma',1],['vtma',2.2],['wet',9],['forest',12]];
-const UNK=5; // märkimata maa
-const ETAK='https://gsavalik.envir.ee/geoserver/etak/ows?service=WFS&version=2.0.0&request=GetFeature&outputFormat=application/json&srsName=CRS:84&count=10000&typeNames=etak:';
-async function etak(layer,props,b,extra){
-  const f=`BBOX(shape,${b.map(v=>v.toFixed(5)).join(',')},'CRS:84')`+(extra?' AND '+extra:'');
-  const r=await fetch(ETAK+layer+'&propertyName=shape'+(props?','+props:'')+'&cql_filter='+encodeURIComponent(f));
-  if(!r.ok)throw new Error(r.status);return (await r.json()).features;}
-function showAutoInfo(){const a=autoInfo,w=$('pWarn');if(!a)return;w.hidden=false;
-  const k=v=>v<0.05?Math.round(v*1000)+' m':fmtKm(v);
-  if(a.red>0.005){w.className='warn bad';w.innerHTML=`⚠ Ilma keelatud põlluta teed ei leitud – ${k(a.red)} läheb üle punase. Lisa vahepunkt.`;return;}
-  w.className='warn info';
-  w.innerHTML=`🧭 Leitud rada ${fmtKm(a.km)}:<br>🟩 lubatud ${k(a.ok)}`+(a.v>0.005?` · 🟪 valla maa ${k(a.v)}`:'')+(a.unk>0.005?` · ⬜ märkimata ${k(a.unk)} – küsi luba`:'')+(a.etak?'':'<br><small>Metsade ja õuede andmeid ei saadud – arvestasin ainult põlde ja teeääri</small>');}
-async function autoRoute(){
-  if(autoBusy)return;
-  if(pts.length<2){$('pHint').textContent='Puuduta enne algus- ja sihtpunkti';return;}
-  const A=pts[pts.length-2],B=pts[pts.length-1];
-  const dist=hav(A,B);
-  if(dist>15){toast('Punktid on liiga kaugel ('+fmtKm(dist)+'). Lisa vahepunkt – korraga kuni 15 km.','bad');return;}
-  autoBusy=true;const btn=$('pAuto');btn.disabled=true;btn.textContent='⏳ Otsin rada…';
-  try{
-  const solve=async m=>{
-  // ala ja ruudustik
-  const lat0=(A[0]+B[0])/2,kx=111320*Math.cos(lat0*Math.PI/180),ky=110574;
-  const b=[Math.min(A[1],B[1])-m/kx,Math.min(A[0],B[0])-m/ky,Math.max(A[1],B[1])+m/kx,Math.max(A[0],B[0])+m/ky];
-  const Wm=(b[2]-b[0])*kx,Hm=(b[3]-b[1])*ky;
-  const cs=Math.max(8,Math.sqrt(Wm*Hm/1.6e6));
-  const W=Math.ceil(Wm/cs),H=Math.ceil(Hm/cs),N=W*H;
-  const X=lon=>(lon-b[0])*kx/cs,Y=lat=>(b[3]-lat)*ky/cs;
-  // kaardiandmed (ETAK) serverist: õued, mets, märgala, veekogud, kraavid, teed, raudtee
-  let ek=null;
-  try{const r=await Promise.all([etak('e_302_ou_a','',b),etak('e_305_puittaimestik_a','',b),etak('e_306_margala_a','',b),etak('e_202_seisuveekogu_a','',b),etak('e_203_vooluveekogu_a','',b),
-      etak('e_203_vooluveekogu_j','laius',b),etak('e_501_tee_j','laius',b,'tyyp NOT IN (70,80)'),etak('e_502_roobastee_j','',b)]);
-    ek={yard:r[0],forest:r[1],wet:r[2],water:r[3].concat(r[4]),ditch:r[5],road:r[6],rail:r[7]};}catch(e){ek=null;}
-  // joonista klassid kanvaasidele (iga klass oma värvikanalis)
-  const cv=[0,1,2,3].map(()=>{const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d',{willReadFrequently:true});x.globalCompositeOperation='lighter';return x;});
-  const ci=Object.fromEntries(RC.map((r,i)=>[r[0],i]));
-  const chan=n=>{const i=ci[n];return[cv[Math.floor(i/3)],['rgb(255,0,0)','rgb(0,255,0)','rgb(0,0,255)'][i%3]];};
-  function poly(cls,geoms){const[x,col]=chan(cls);x.fillStyle=col;
-    for(const g of geoms){if(!g)continue;const P=g.type==='MultiPolygon'?g.coordinates:g.type==='Polygon'?[g.coordinates]:[];
-      for(const pl of P){x.beginPath();for(const ring of pl){ring.forEach(([lo,la],j)=>j?x.lineTo(X(lo),Y(la)):x.moveTo(X(lo),Y(la)));x.closePath();}x.fill('evenodd');}}}
-  function line(cls,feats,wf){const[x,col]=chan(cls);x.strokeStyle=col;x.lineCap='round';x.lineJoin='round';
-    for(const f of feats){const g=f.geometry;if(!g)continue;const L2=g.type==='MultiLineString'?g.coordinates:g.type==='LineString'?[g.coordinates]:[];
-      x.lineWidth=Math.max(1.2,wf(f)/cs);x.beginPath();for(const l of L2)l.forEach(([lo,la],j)=>j?x.lineTo(X(lo),Y(la)):x.moveTo(X(lo),Y(la)));x.stroke();}}
-  const near=f=>{const q=f.bb||bb(f);return !(q[2]<b[0]||q[0]>b[2]||q[3]<b[1]||q[1]>b[3]);};
-  poly('red',fields.filter(f=>f.properties.staatus==='keelatud'&&near(f)).map(f=>f.geometry));
-  poly('green',fields.filter(f=>f.properties.staatus==='lubatud'&&near(f)).map(f=>f.geometry));
-  poly('tma',tma.filter(near).map(f=>f.geometry));
-  if(vtmaOn)poly('vtma',vtma.filter(near).map(f=>f.geometry));
-  if(ek){poly('yard',ek.yard.map(f=>f.geometry));poly('forest',ek.forest.map(f=>f.geometry));poly('wet',ek.wet.map(f=>f.geometry));poly('water',ek.water.map(f=>f.geometry));
-    line('ditch',ek.ditch,f=>Math.min(4,(f.properties.laius||10)/10));line('road',ek.road,f=>Math.max(4,f.properties.laius||5));line('rail',ek.rail,()=>6);}
-  // hinnaruudustik
-  const D=cv.map(x=>x.getImageData(0,0,W,H).data);
-  const cost=new Float32Array(N),cls=new Int8Array(N);
-  for(let i=0;i<N;i++){let c=UNK,k=-1;
-    for(let j=0;j<RC.length;j++){if(D[Math.floor(j/3)][i*4+j%3]>(j===0?60:110)){c=RC[j][1];k=j;break;}}
-    cost[i]=c;cls[i]=k;}
-  // A*
-  const cl=(v,n)=>Math.min(n-1,Math.max(0,Math.round(v)));
-  const sx=cl(X(A[1]),W),sy=cl(Y(A[0]),H),tx=cl(X(B[1]),W),ty=cl(Y(B[0]),H);
-  const S=sy*W+sx,T=ty*W+tx;
-  const g=new Float32Array(N).fill(Infinity),from=new Int32Array(N).fill(-1),done=new Uint8Array(N);
-  const hk=[],hv=[];
-  const push=(k,v)=>{let i=hk.length;hk.push(k);hv.push(v);while(i){const p=(i-1)>>1;if(hv[p]<=v)break;hk[i]=hk[p];hv[i]=hv[p];i=p;}hk[i]=k;hv[i]=v;};
-  const pop=()=>{const top=hk[0],lk=hk.pop(),lv=hv.pop();if(hk.length){let i=0;const n=hk.length;for(;;){const l=2*i+1,r=l+1;let s=i,sv=lv;if(l<n&&hv[l]<sv){s=l;sv=hv[l];}if(r<n&&hv[r]<sv){s=r;}if(s===i)break;hk[i]=hk[s];hv[i]=hv[s];i=s;}hk[i]=lk;hv[i]=lv;}return top;};
-  const hh=i=>Math.hypot(i%W-tx,(i/W|0)-ty);
-  const DX=[1,-1,0,0,1,1,-1,-1],DY=[0,0,1,-1,1,-1,1,-1],DL=[1,1,1,1,Math.SQRT2,Math.SQRT2,Math.SQRT2,Math.SQRT2];
-  g[S]=0;push(S,hh(S));let it=0;
-  while(hk.length){const u=pop();if(done[u])continue;done[u]=1;if(u===T)break;
-    const ux=u%W,uy=u/W|0;
-    for(let d=0;d<8;d++){const nx=ux+DX[d],ny=uy+DY[d];if(nx<0||ny<0||nx>=W||ny>=H)continue;const v=ny*W+nx;if(done[v])continue;
-      const ng=g[u]+DL[d]*(cost[u]+cost[v])/2;if(ng<g[v]){g[v]=ng;from[v]=u;push(v,ng+hh(v));}}
-    if((++it&131071)===0)await new Promise(r=>setTimeout(r));}
-  if(S!==T&&from[T]<0)throw new Error('notfound');
-  const path=[];for(let c=T;;c=from[c]){path.push(c);if(c===S)break;}path.reverse();
-  // sirgenda: otsetee lubatud, kui see pole kallim kui ruudustiku tee
-  const lineCost=(a,c)=>{const ax=a%W,ay=a/W|0,cx=c%W,cy=c/W|0,len=Math.hypot(cx-ax,cy-ay),n=Math.ceil(len*2)||1,L=len/n;let s=0;
-    for(let i=0;i<=n;i++){const x=Math.round(ax+(cx-ax)*i/n),y=Math.round(ay+(cy-ay)*i/n);s+=cost[y*W+x]*(i===0||i===n?L/2:L);}return s;};
-  const keep=[0];let i0=0;
-  for(let k=2;k<path.length;k++){if(lineCost(path[i0],path[k])>(g[path[k]]-g[path[i0]])*1.02+0.5){i0=k-1;keep.push(i0);}}
-  const toLL=c=>[+(b[3]-(c/W|0)*cs/ky).toFixed(5),+(b[0]+(c%W)*cs/kx).toFixed(5)];
-  const way=keep.slice(1).map(k=>[...toLL(path[k]),1]);
-  // kokkuvõte
-  const st={ok:0,v:0,unk:0,red:0,road:0};let prevRoad=false;
-  for(let i=1;i<path.length;i++){const a=path[i-1],c=path[i];const l=Math.hypot(c%W-a%W,(c/W|0)-(a/W|0))*cs/1000,k=cls[c],n=k<0?'unk':RC[k][0];
-    if(n==='red')st.red+=l;else if(n==='green'||n==='tma')st.ok+=l;else if(n==='vtma')st.v+=l;else st.unk+=l;
-    const isR=n==='road';if(isR&&!prevRoad)st.road++;prevRoad=isR;}
-  return{way,st,ek};};
-  let res=await solve(Math.max(1000,dist*1000*.35));
-  if(res.st.red>0.005)res=await solve(Math.min(5000,Math.max(3000,dist*1000)));
-  const{way,st,ek}=res;
-  hist.push(pts.map(p=>p.slice()));
-  pts.splice(pts.length-1,0,...way);
-  autoInfo={...st,km:lenKm([A,...way,B]),etak:!!ek};
-  {const q=drawRoute();if(!q.bad||autoInfo.red>0.005)showAutoInfo();}
-  map.fitBounds(L.latLngBounds([A,...way,B].map(p=>[p[0],p[1]])),{paddingTopLeft:[30,70],paddingBottomRight:[30,$('plan').offsetHeight+20]});
-  if(window.skStat)skStat('rada-automaatne');
-  }catch(e){toast(e.message==='notfound'?'Rada ei leitud – proovi teisi punkte':'Raja otsimine ebaõnnestus – kontrolli internetiühendust','bad');}
-  finally{autoBusy=false;btn.disabled=false;btn.textContent='🧭 Leia rada automaatselt';}
-}
-$('pAuto').onclick=autoRoute;
 function toast(t,c){alertEl.className=c||'info';alertEl.textContent=t;setTimeout(()=>{if(alertEl.textContent===t)alertEl.className='';},3500);}
 function showRoute(r){setShown(r.id);pts=r.pts;drawRoute();if(pts.length>1)map.fitBounds(L.latLngBounds(pts),{padding:[40,40]});$('routes').classList.remove('open');}
 // jagamine: #r=nimi~lat,lng,dlat,dlng,... (täisarvud 1e-5 kraadi)
