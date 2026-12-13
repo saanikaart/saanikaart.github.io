@@ -132,6 +132,7 @@ body.planning #alert{bottom:calc(env(safe-area-inset-bottom) + 260px)}
 <div class="dlg" id="rides"><section>
   <h2>Minu sõidud</h2>
   <div class="season" id="season"></div>
+  <div class="apk" data-apk></div>
   <ul id="sList" style="list-style:none;padding:0;margin:8px 0"></ul>
   <button class="big" id="sStart" style="background:#d32f2f">⏺ Alusta sõidu salvestamist</button>
   <button class="later" id="sHide" hidden>Peida sõit kaardilt</button>
@@ -150,6 +151,7 @@ body.planning #alert{bottom:calc(env(safe-area-inset-bottom) + 260px)}
   <p>Vajuta ◎, et näha oma asukohta. Kui satud punasele põllule, annab äpp märku.</p>
   <p><b>Rajad:</b> joonista sõit enne välja – puuduta kaarti punkthaaval. Äpp näitab pikkust ja hoiatab, kui rada läheb üle keelatud põllu. Raja saad salvestada ja sõpradele saata.</p>
   <p><b>Sõidud:</b> vajuta ⏺ enne sõitu – äpp salvestab sinu tegeliku sõiduraja ja näitab km, aega ja kiirusi. Hoia äpp sõidu ajal ekraanil lahti (ekraan jääb ise põlema).</p>
+  <div class="apk" data-apk></div>
   <p>Paigalda avalehele: iPhone'is <b>Jaga → Lisa avakuvale</b>, Androidis menüüst <b>Installi rakendus</b>. Kord vaadatud kaardiosad töötavad ka ilma levita.</p>
   <p><b>Allikad:</b></p><ul id="src"></ul>
   <p id="upd"></p>
@@ -167,6 +169,7 @@ body.planning #alert{bottom:calc(env(safe-area-inset-bottom) + 260px)}
   <h2>Asukoht on keelatud</h2>
   <p>Telefon ei anna asukohta. Luba see seadetes:</p>
   <div id="howto"></div>
+  <button class="big" id="openSet" hidden>Ava Saanikaardi seaded</button>
   <button class="big" id="retry">Proovi uuesti</button>
   <button class="later" data-close>Sulge</button>
 </section></div>
@@ -249,6 +252,8 @@ document.getElementById('howto').innerHTML=isIOS?(isIOSChrome?
  :isAndroid?
  `<p><b>Android + Chrome</b> – kontrolli kolme kohta:</p><ol><li><b>Telefoni asukoht sees:</b> tõmba ekraani ülaservast alla ja lülita sisse <b>Asukoht</b></li><li><b>Chrome'il on luba:</b> Seaded → Rakendused → <b>Chrome</b> → Load → <b>Asukoht</b> → <b>Luba ainult rakenduse kasutamise ajal</b> ja <b>Kasuta täpset asukohta</b> sees</li><li><b>Sellel lehel on luba:</b> ${standalone?'hoia sõrme avakuval <b>Saanikaart</b> ikoonil → ⓘ Rakenduse teave → Load → Asukoht → Luba':'Chrome\'is vajuta aadressiriba vasakul olevale ikoonile → <b>Load</b> → <b>Asukoht</b> → <b>Luba</b>'}</li></ol><p>Siis vajuta <b>Proovi uuesti</b>.</p>`
  :`<p>Klõpsa aadressiriba vasakul olevale ikoonile → <b>Asukoht</b> → <b>Luba</b> ja laadi leht uuesti.</p>`;
+if(window.SaanikaartNative){document.getElementById('howto').innerHTML='<ol><li>Vajuta <b>Ava Saanikaardi seaded</b></li><li><b>Load</b> → <b>Asukoht</b> → <b>Luba ainult rakenduse kasutamise ajal</b> ja <b>Kasuta täpset asukohta</b> sees</li><li>Tule tagasi ja vajuta <b>Proovi uuesti</b></li></ol><p>Kontrolli ka, et telefoni <b>Asukoht</b> oleks sees (tõmba ekraani ülaservast alla).</p>';
+  const o=document.getElementById('openSet');o.hidden=false;o.onclick=()=>window.SaanikaartNative.openSettings();}
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('.dlg').classList.remove('open'));
 let gotFix=false,slowTimer=null;
 function startWatch(){
@@ -361,6 +366,7 @@ function decodeR(s){const k=s.lastIndexOf('~');if(k<0)return null;let n=s.slice(
 async function shareR(r){
   const url=location.origin+location.pathname+'#r='+encodeR(r);
   const text=`Saanirada „${r.name}“ (${fmtKm(r.km)}) – ava Saanikaardis:`;
+  if(window.SaanikaartNative){window.SaanikaartNative.share(text+' '+url);return;}
   try{if(navigator.share){await navigator.share({title:r.name,text,url});return;}}catch(e){if(e.name==='AbortError')return;}
   try{await navigator.clipboard.writeText(url);toast('Raja link kopeeritud – kleebi see sõnumisse');}catch(e){prompt('Kopeeri raja link:',url);}
 }
@@ -394,13 +400,23 @@ window.addEventListener('hashchange',openFromHash);
 if(!openFromHash()){try{const id=localStorage.getItem(SHOWN),r=loadR().find(x=>x.id===id);if(r){shownId=r.id;pts=r.pts;drawRoute();}}catch(e){}}
 
 // ---------- sõidu salvestamine ----------
+// Androidi äpi allalaadimine (näidatakse Androidi brauseris, mitte äpis endas)
+const APK='https://github.com/saanikaart/saanikaart-android/releases/latest/download/saanikaart.apk';
+document.querySelectorAll('[data-apk]').forEach(el=>{
+  if(window.SaanikaartNative){el.innerHTML=`<p style="font-size:14px;color:#555">Androidi äpp ${esc(window.SaanikaartNative.version())} – sõit salvestub ka lukus ekraaniga. Kui telefon katkestab salvestamise, <a href="#" data-bat>luba Saanikaardile akusäästu erand</a>.</p>`;
+    el.querySelector('[data-bat]').onclick=e=>{e.preventDefault();window.SaanikaartNative.openBatterySettings();};return;}
+  if(isIOS)return;
+  el.innerHTML=`<div style="background:#fff4e5;border-radius:12px;padding:10px 12px;margin:8px 0;font-size:15px"><b>Android: salvesta sõitu ka lukus ekraaniga</b><br>Laadi alla Saanikaardi Androidi äpp – siis salvestub sõit ka siis, kui ekraan on lukus või teine äpp on lahti.
+  <a href="${APK}" style="display:block;text-align:center;margin:8px 0 4px;padding:12px;border-radius:10px;background:#1e8e3e;color:#fff;font-weight:700;text-decoration:none">⬇ Laadi alla Androidi äpp</a>
+  <small>Ava allalaaditud fail <b>saanikaart.apk</b> → kui telefon küsib, luba <b>„Paigalda tundmatuid rakendusi“</b> → <b>Paigalda</b>. Google Play pole vajalik.</small></div>`;
+});
 const RKEY='saanikaart-soidud',LIVE='saanikaart-poolik';
 const loadS=()=>{try{return JSON.parse(localStorage.getItem(RKEY))||[]}catch(e){return []}};
 const saveS=a=>{try{localStorage.setItem(RKEY,JSON.stringify(a));return true}catch(e){return false}};
 const rideLayer=L.layerGroup().addTo(map);
 const recLine=L.polyline([],{color:'#ff6d00',weight:5,opacity:.9,interactive:false});
 const recBtn=$('recBtn');
-let rec=null,wake=null,liveTimer=null,doneId=null;
+let rec=null,wake=null,liveTimer=null,doneId=null,pullTick=0;
 const fmt1=v=>v.toFixed(1).replace('.',',');
 function fmtDur(s){s=Math.max(0,Math.round(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return h?`${h}:${String(m).padStart(2,'0')}:${String(x).padStart(2,'0')}`:`${m}:${String(x).padStart(2,'0')}`;}
 function fmtH(s){const h=Math.floor(s/3600),m=Math.round(s%3600/60);return h?`${h} h ${m} min`:`${m} min`;}
@@ -421,17 +437,34 @@ function simplifyT(p,tol){ // Douglas-Peucker, säilitab aja
   return p.filter((_,i)=>keep[i]);
 }
 function persist(){if(!rec)return;try{localStorage.setItem(LIVE,JSON.stringify(rec))}catch(e){}}
-function recPoint(p){
-  if(!rec)return;const c=p.coords;if(c.accuracy>50)return;
-  const pt=[+c.latitude.toFixed(6),+c.longitude.toFixed(6),Math.round((p.timestamp||Date.now())/1000)];
+function recPoint(p){ // veebis: punktid tulevad ekraanil oleva äpi asukohast
+  if(!rec||rec.nat)return;const c=p.coords;
+  addRecPt(c.latitude,c.longitude,Math.round((p.timestamp||Date.now())/1000),c.speed,c.accuracy);
+}
+function addRecPt(lat,lng,t,spd,acc){
+  if(acc>50)return;if(spd!=null&&(isNaN(spd)||spd<0))spd=null;
+  const pt=[+(+lat).toFixed(6),+(+lng).toFixed(6),t];
   const last=rec.pts[rec.pts.length-1];
-  if(last){const d=hav(last,pt),dt=pt[2]-last[2];if(d<0.008)return;if(dt>0&&d/(dt/3600)>250)return;
-    rec.km+=d;rec.spd=c.speed!=null&&!isNaN(c.speed)?c.speed*3.6:(dt>0?d/(dt/3600):0);}
-  if(c.speed!=null&&!isNaN(c.speed)&&c.accuracy<=30&&c.speed*3.6<200)rec.maxGps=Math.max(rec.maxGps,c.speed*3.6);
+  if(last){if(t<=last[2])return;const d=hav(last,pt),dt=pt[2]-last[2];if(d<0.008)return;if(dt>0&&d/(dt/3600)>250)return;
+    rec.km+=d;rec.spd=spd!=null?spd*3.6:(dt>0?d/(dt/3600):0);}
+  if(spd!=null&&acc<=30&&spd*3.6<200)rec.maxGps=Math.max(rec.maxGps,spd*3.6);
   rec.pts.push(pt);recLine.addLatLng(pt);
   if(rec.pts.length%5===0)persist();
 }
-function updLive(){if(!rec)return;$('lTime').textContent=fmtDur(Date.now()/1000-rec.start);$('lKm').textContent=fmt1(rec.km);$('lSpd').textContent=Math.round(rec.spd||0);}
+// Androidi äpp: salvestab taustal (ka lukus ekraaniga ja suletud äpiga), punktid loeme failist
+const N=window.SaanikaartNative||null;
+function pullNative(final){
+  if(!rec||!rec.nat||!N)return;
+  let a=[];try{a=JSON.parse(N.points(rec.nIdx||0))}catch(e){}
+  a.forEach(q=>addRecPt(q[0],q[1],q[2],q[3]<0?null:q[3],q[4]));
+  rec.nIdx=(rec.nIdx||0)+a.length;
+  if(a.length){const l=rec.pts[rec.pts.length-1];if(l&&me===null)map.setView([l[0],l[1]],15);persist();}
+  if(!final&&!N.isRecording()){toast('Salvestamine lõpetati teavitusest','info');finishRec(true);}
+}
+window.onNativeResume=()=>{if(rec&&rec.nat)pullNative();else resumeNative();};
+window.onNativePermission=ok=>{if(ok&&wantNative){wantNative=false;startRec();}};
+let wantNative=false;
+function updLive(){if(!rec)return;if(rec.nat&&++pullTick%2===0)pullNative();if(!rec)return;$('lTime').textContent=fmtDur(Date.now()/1000-rec.start);$('lKm').textContent=fmt1(rec.km);$('lSpd').textContent=Math.round(rec.spd||0);}
 async function lockScreen(){try{if('wakeLock' in navigator&&!wake){wake=await navigator.wakeLock.request('screen');wake.addEventListener('release',()=>{wake=null;});}}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&rec)lockScreen();else persist();});
 addEventListener('pagehide',persist);
@@ -439,10 +472,22 @@ function beginRec(r){
   rec=r;document.body.classList.add('recording');recBtn.classList.add('on');
   recLine.setLatLngs(rec.pts.map(p=>[p[0],p[1]])).addTo(map);
   if(watch===null)locBtn.click(); else follow=true;
-  lockScreen();clearInterval(liveTimer);liveTimer=setInterval(updLive,1000);updLive();persist();
+  if(!rec.nat)lockScreen();clearInterval(liveTimer);liveTimer=setInterval(updLive,1000);updLive();persist();
 }
-function startRec(){if(rec)return;$('rides').classList.remove('open');beginRec({start:Math.round(Date.now()/1000),pts:[],km:0,spd:0,maxGps:0});toast('Sõidu salvestamine algas – hoia äpp ekraanil lahti','info');}
-function finishRec(){
+function startRec(){if(rec)return;$('rides').classList.remove('open');
+  if(N){const r=N.start();if(r==='noperm'){wantNative=true;toast('Luba asukoht, siis salvestamine algab','info');return;}
+    beginRec({start:Math.round(Date.now()/1000),pts:[],km:0,spd:0,maxGps:0,nat:true,nIdx:0});
+    toast('Salvestamine algas – jätkub ka lukus ekraaniga ja suletud äpiga','ok');return;}
+  beginRec({start:Math.round(Date.now()/1000),pts:[],km:0,spd:0,maxGps:0});toast('Sõidu salvestamine algas – hoia äpp ekraanil lahti','info');}
+function resumeNative(){ // äpp avati uuesti, salvestamine käis taustal
+  if(!N||rec)return false;let live=null;try{live=JSON.parse(localStorage.getItem(LIVE))}catch(e){}
+  if(N.isRecording()){if(!live||!live.nat)live={start:Math.round(Date.now()/1000),pts:[],km:0,spd:0,maxGps:0,nat:true,nIdx:0};
+    beginRec(live);pullNative();return true;}
+  if(live&&live.nat){rec=live;finishRec(true);return true;}
+  return false;
+}
+function finishRec(fromNative){
+  if(rec&&rec.nat&&N){if(!fromNative)N.stop();pullNative(true);N.clear();}
   const r=rec;rec=null;clearInterval(liveTimer);document.body.classList.remove('recording');recBtn.classList.remove('on');
   map.removeLayer(recLine);try{localStorage.removeItem(LIVE)}catch(e){}
   if(wake){wake.release().catch(()=>{});wake=null;}
@@ -465,6 +510,8 @@ function showRide(r,fit=true){rideLayer.clearLayers();L.polyline(r.pts.map(p=>[p
 function gpx(r){
   const pts=r.pts.map(p=>`<trkpt lat="${p[0]}" lon="${p[1]}"><time>${new Date(p[2]*1000).toISOString()}</time></trkpt>`).join('');
   const x=`<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="Saanikaart" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>${esc(r.name||'Sõit '+r.date)}</name><trkseg>${pts}</trkseg></trk></gpx>`;
+  const fn=`saanisoit-${r.date.replace(/\./g,'-')}.gpx`;
+  if(N){toast(N.saveFile(fn,'application/gpx+xml',x)?`Salvestatud kausta Allalaadimised: ${fn}`:'Faili salvestamine ebaõnnestus',N?'ok':'bad');return;}
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([x],{type:'application/gpx+xml'}));a.download=`saanisoit-${r.date.replace(/\./g,'-')}.gpx`;document.body.appendChild(a);a.click();a.remove();
 }
 function renderRides(){
@@ -483,7 +530,7 @@ $('sList').onclick=e=>{const b=e.target.closest('button[data-s]');if(!b)return;c
 $('ridesBtn').onclick=()=>{if(planning)return;renderRides();$('rides').classList.add('open');};
 $('sHide').onclick=()=>{rideLayer.clearLayers();$('sHide').hidden=true;$('rides').classList.remove('open');};
 // pooleli jäänud sõit (äpp suleti salvestamise ajal)
-try{const live=JSON.parse(localStorage.getItem(LIVE));if(live&&live.pts){
+if(!resumeNative())try{const live=JSON.parse(localStorage.getItem(LIVE));if(live&&live.pts){
   if(confirm(`Sõidu salvestamine jäi pooleli (${fmt1(live.km||0)} km). Kas jätkad salvestamist?\n\nOK = jätka · Tühista = lõpeta ja salvesta`))beginRec(live);
   else{rec=live;finishRec();}}}catch(e){}
 
