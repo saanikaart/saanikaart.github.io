@@ -155,7 +155,7 @@ body.planning #alert{bottom:calc(env(safe-area-inset-bottom) + 260px)}
   <p>Paigalda avalehele: iPhone'is <b>Jaga → Lisa avakuvale</b>, Androidis menüüst <b>Installi rakendus</b>. Kord vaadatud kaardiosad töötavad ka ilma levita.</p>
   <p><b>Allikad:</b></p><ul id="src"></ul>
   <p id="upd"></p>
-  <p style="font-size:13px;color:#666">Äpp loeb anonüümselt, mitu inimest seda kasutab (ilma küpsiste, nimede ja asukohata).</p>
+  <p style="font-size:13px;color:#666">Äpp loeb anonüümselt, mitu inimest seda kasutab (ilma küpsiste, nimede ja asukohata). <a href="#" id="skipBtn"></a></p>
   <button id="closeInfo">Selge</button>
 </section></div>
 <div class="dlg" id="askLoc"><section>
@@ -558,6 +558,11 @@ try{
   if(window.SaanikaartNative&&!L.getItem('sk-app')){L.setItem('sk-app','1');stat('android-app-paigaldatud');}
 }catch(e){}
 window.skStat=stat;
+(()=>{const el=document.getElementById('skipBtn');if(!el)return;
+  const on=()=>{try{return localStorage.getItem('skipgc')==='t'}catch(e){return false}};
+  const show=()=>{el.textContent=on()?'Selles seadmes ei loeta (lülita sisse)':'Ära loe minu kasutust';};
+  el.onclick=e=>{e.preventDefault();try{on()?localStorage.removeItem('skipgc'):localStorage.setItem('skipgc','t')}catch(x){}show();};
+  show();})();
 
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
